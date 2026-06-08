@@ -1,5 +1,6 @@
 package com.sound2inat.app.ui.photos
 
+import android.net.Uri
 import androidx.arch.core.executor.testing.InstantTaskExecutorRule
 import androidx.lifecycle.SavedStateHandle
 import androidx.room.Room
@@ -10,6 +11,7 @@ import com.sound2inat.app.permissions.PermissionStatus
 import com.sound2inat.app.permissions.PermissionsController
 import com.sound2inat.location.Fix
 import com.sound2inat.location.LocationProvider
+import com.sound2inat.storage.ImageImporter
 import com.sound2inat.storage.PhotoDraftRepository
 import com.sound2inat.storage.PhotoObservationFileStore
 import com.sound2inat.storage.Sound2iNatDb
@@ -26,6 +28,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.ByteArrayInputStream
 
 @Config(sdk = [33])
 @RunWith(RobolectricTestRunner::class)
@@ -138,16 +141,59 @@ class PhotoCaptureViewModelTest {
         assertThat(db.photoDrafts().observeAll().first()).hasSize(1)
     }
 
+    private fun fakeImporter(): ImageImporter = ImageImporter(
+        openStream = { ByteArrayInputStream("jpeg".toByteArray()) },
+        ioDispatcher = UnconfinedTestDispatcher(),
+    )
+
     private fun viewModel(
         savedStateHandle: SavedStateHandle = SavedStateHandle(),
         locationProvider: LocationProvider = FakeLocation(Fix(35.1, 33.3, 4f, 1L)),
+        imageImporter: ImageImporter = fakeImporter(),
     ): PhotoCaptureViewModel = PhotoCaptureViewModel(
         savedStateHandle = savedStateHandle,
         repo = repo,
         fileStore = fileStore,
         locationProvider = locationProvider,
+        imageImporter = imageImporter,
         nowMs = { 100L },
     )
+
+    @Test
+    fun `importing gallery photos adds one image per uri`() = runTest {
+        val vm = viewModel()
+        vm.initWithPermissions(FakePermissions(Permission.CAMERA to PermissionStatus.GRANTED))
+        val draftId = vm.state.value.draftId!!
+
+        vm.onImagesImported(
+            listOf(Uri.parse("content://x/1"), Uri.parse("content://x/2")),
+            importErrorMessage = "import failed",
+        )
+
+        assertThat(vm.state.value.photoCount).isEqualTo(2)
+        assertThat(vm.state.value.doneEnabled).isTrue()
+        assertThat(vm.state.value.lastThumbnailPath).isNotNull()
+        assertThat(db.photoDraftImages().listForDraft(draftId)).hasSize(2)
+    }
+
+    @Test
+    fun `import failure on one uri is reported and others still import`() = runTest {
+        var calls = 0
+        val flaky = ImageImporter(
+            openStream = { if (calls++ == 0) null else ByteArrayInputStream("jpeg".toByteArray()) },
+            ioDispatcher = UnconfinedTestDispatcher(),
+        )
+        val vm = viewModel(imageImporter = flaky)
+        vm.initWithPermissions(FakePermissions(Permission.CAMERA to PermissionStatus.GRANTED))
+
+        vm.onImagesImported(
+            listOf(Uri.parse("content://x/1"), Uri.parse("content://x/2")),
+            importErrorMessage = "import failed",
+        )
+
+        assertThat(vm.state.value.photoCount).isEqualTo(1)
+        assertThat(vm.state.value.error).isEqualTo("import failed")
+    }
 }
 
 private class FakePermissions(

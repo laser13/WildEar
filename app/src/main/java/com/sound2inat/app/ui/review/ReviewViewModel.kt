@@ -36,6 +36,7 @@ import com.sound2inat.storage.DraftPhotoDao
 import com.sound2inat.storage.DraftPhotoEntity
 import com.sound2inat.storage.DraftRepository
 import com.sound2inat.storage.DraftStatus
+import com.sound2inat.storage.ImageImporter
 import com.sound2inat.storage.InatObservationDao
 import com.sound2inat.storage.InatUploadStatus
 import com.sound2inat.storage.PhotoFileStore
@@ -57,6 +58,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
+import java.util.UUID
 import java.util.concurrent.CancellationException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -148,6 +151,8 @@ class ReviewViewModel(
     private val photosDao: DraftPhotoDao? = null,
     /** File store used to create photo files for camera capture. Null in tests. */
     private val photoStore: PhotoFileStore? = null,
+    /** Importer used to copy gallery-picked photos into local storage. Null in tests. */
+    private val imageImporter: ImageImporter? = null,
     private val audioSaver: AudioSaver = AudioSaver { _, _ ->
         throw UnsupportedOperationException("No AudioSaver configured")
     },
@@ -592,12 +597,34 @@ class ReviewViewModel(
 
     /** Persists a newly captured photo entity to the database. */
     fun onPhotoTaken(draftId: String, photoId: String, photoPath: String) {
-        scope.launch(Dispatchers.IO) { photoController.onPhotoTaken(draftId, photoId, photoPath) }
+        scope.launch(ioDispatcher) { photoController.onPhotoTaken(draftId, photoId, photoPath) }
     }
 
     /** Removes a photo from the database and deletes the file from disk. */
     fun onPhotoDeleted(photoId: String, photoPath: String) {
-        scope.launch(Dispatchers.IO) { photoController.onPhotoDeleted(photoId, photoPath) }
+        scope.launch(ioDispatcher) { photoController.onPhotoDeleted(photoId, photoPath) }
+    }
+
+    /**
+     * Imports gallery photos for the habitat strip. Each copied file is persisted
+     * via [onPhotoTaken] (writes to `draft_photos`). Skips failed copies.
+     */
+    fun onGalleryPicked(draftId: String, uris: List<android.net.Uri>) {
+        val store = photoStore ?: return
+        val importer = imageImporter ?: return
+        scope.launch(ioDispatcher) {
+            for (uri in uris) {
+                val photoId = UUID.randomUUID().toString()
+                val file = store.newPhotoFile(draftId, photoId)
+                try {
+                    importer.copyToFile(uri, file)
+                } catch (e: IOException) {
+                    file.delete()
+                    continue
+                }
+                photoController.onPhotoTaken(draftId, photoId, file.absolutePath)
+            }
+        }
     }
 
     /**
@@ -1279,6 +1306,7 @@ class ReviewViewModelFactory @Inject constructor(
     private val modelManager: ModelManager,
     private val photosDao: DraftPhotoDao,
     private val photoStore: PhotoFileStore,
+    private val imageImporter: ImageImporter,
     private val queue: InferenceQueue,
     private val audioExport: AudioExportManager,
     private val visualsCoordinator: ReviewVisualsCoordinator,
@@ -1356,6 +1384,7 @@ class ReviewViewModelFactory @Inject constructor(
         habitatPhotosFlow = photosDao.photosForDraft(draftId),
         photosDao = photosDao,
         photoStore = photoStore,
+        imageImporter = imageImporter,
         audioSaver = AudioSaver { file, name -> audioExport.saveToDownloads(file, name) },
         exportClipsDir = File(context.cacheDir, "export_clips"),
         defaultFilesDir = filesDir,

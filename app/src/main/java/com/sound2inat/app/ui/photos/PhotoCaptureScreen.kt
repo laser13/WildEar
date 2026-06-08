@@ -6,6 +6,7 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
+import androidx.camera.core.TorchState
 import androidx.camera.core.ZoomState
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
@@ -22,6 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.FlashOff
+import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material3.AlertDialog
@@ -32,6 +35,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,6 +45,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -89,6 +94,9 @@ fun PhotoCaptureScreen(
     var zoomRatio by remember { mutableFloatStateOf(1f) }
     var minZoom by remember { mutableFloatStateOf(1f) }
     var maxZoom by remember { mutableFloatStateOf(1f) }
+    var flashTrigger by remember { mutableIntStateOf(0) }
+    var torchOn by remember { mutableStateOf(false) }
+    var hasFlashUnit by remember { mutableStateOf(false) }
 
     val zoomGestureDetector = remember(context) {
         ScaleGestureDetector(
@@ -163,6 +171,22 @@ fun PhotoCaptureScreen(
         }
     }
 
+    DisposableEffect(camera, lifecycleOwner) {
+        val info = camera?.cameraInfo
+        if (info == null) {
+            hasFlashUnit = false
+            onDispose { }
+        } else {
+            hasFlashUnit = info.hasFlashUnit()
+            val torchLiveData = info.torchState
+            val observer = Observer<Int> { value ->
+                torchOn = value == TorchState.ON
+            }
+            torchLiveData.observe(lifecycleOwner, observer)
+            onDispose { torchLiveData.removeObserver(observer) }
+        }
+    }
+
     DisposableEffect(previewView, zoomGestureDetector) {
         previewView.setOnTouchListener { _, event ->
             zoomGestureDetector.onTouchEvent(event)
@@ -179,6 +203,10 @@ fun PhotoCaptureScreen(
     }
 
     val defaultErrorStr = stringResource(R.string.photos_capture_default_error)
+    val importErrorStr = stringResource(R.string.photos_capture_import_error)
+    val openGallery = rememberGalleryPicker { uris ->
+        scope.launch { vm.onImagesImported(uris, importErrorStr) }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         when {
@@ -222,6 +250,30 @@ fun PhotoCaptureScreen(
                             if (maxZoom >= 4f) {
                                 ZoomChip("4x", selected = isZoomSelected(zoomRatio, 4f), onClick = { setZoom(4f) })
                             }
+                            if (hasFlashUnit) {
+                                FilledTonalIconButton(
+                                    onClick = { camera?.cameraControl?.enableTorch(!torchOn) },
+                                    modifier = Modifier.size(40.dp),
+                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                        containerColor = if (torchOn) {
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceVariant
+                                        },
+                                    ),
+                                ) {
+                                    androidx.compose.material3.Icon(
+                                        imageVector = if (torchOn) Icons.Filled.FlashOn else Icons.Filled.FlashOff,
+                                        contentDescription = stringResource(
+                                            if (torchOn) {
+                                                R.string.photos_capture_torch_off
+                                            } else {
+                                                R.string.photos_capture_torch_on
+                                            },
+                                        ),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -239,6 +291,15 @@ fun PhotoCaptureScreen(
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        IconButton(
+                            onClick = openGallery,
+                            modifier = Modifier.size(48.dp),
+                        ) {
+                            androidx.compose.material3.Icon(
+                                imageVector = Icons.Outlined.PhotoLibrary,
+                                contentDescription = stringResource(R.string.photos_capture_from_gallery),
+                            )
+                        }
                         IconButton(
                             onClick = {
                                 when {
@@ -263,6 +324,7 @@ fun PhotoCaptureScreen(
                             enabled = imageCapture != null,
                             modifier = Modifier.size(72.dp),
                             onClick = {
+                                flashTrigger++
                                 val capture = imageCapture ?: return@FilledTonalIconButton
                                 val prepared = vm.prepareOutputFile()
                                 val options = ImageCapture.OutputFileOptions.Builder(prepared.file).build()
@@ -336,6 +398,16 @@ fun PhotoCaptureScreen(
                 }
             }
         }
+        LastShotThumbnail(
+            path = state.lastThumbnailPath,
+            contentDescription = stringResource(R.string.photos_capture_last_photo),
+            onClick = { state.draftId?.let(onDone) },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(end = 20.dp, bottom = 96.dp),
+        )
+        CaptureFlashOverlay(trigger = flashTrigger)
     }
 
     if (showDiscardDialog) {

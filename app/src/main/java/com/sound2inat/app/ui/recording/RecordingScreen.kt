@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Badge
@@ -52,6 +53,7 @@ import com.sound2inat.app.R
 import com.sound2inat.app.permissions.LocalPermissionsController
 import com.sound2inat.app.ui.common.detectionCardColor
 import com.sound2inat.app.ui.formatDurationMs
+import com.sound2inat.app.ui.photos.rememberGalleryPicker
 import com.sound2inat.app.ui.theme.gpsAcquiringColor
 import com.sound2inat.app.ui.theme.gpsFixColor
 import com.sound2inat.app.ui.theme.gpsNoFixColor
@@ -131,6 +133,9 @@ private fun RecordingBody(
 ) {
     // Pending photo state: (photoId, filePath) captured before launching camera.
     var pendingPhoto by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val openHabitatGallery = rememberGalleryPicker { uris ->
+        vm.onImagesImported(s.draftId, uris)
+    }
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         val pending = pendingPhoto
         if (pending != null) {
@@ -285,6 +290,22 @@ private fun RecordingBody(
                             modifier = Modifier.size(STOP_ICON_DP.dp),
                         )
                     }
+                }
+                Spacer(Modifier.width(CAMERA_STOP_GAP_DP.dp))
+                FilledIconButton(
+                    onClick = openHabitatGallery,
+                    shape = CircleShape,
+                    modifier = Modifier.size(STOP_BUTTON_DP.dp),
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ),
+                ) {
+                    Icon(
+                        Icons.Outlined.PhotoLibrary,
+                        contentDescription = stringResource(R.string.cd_pick_habitat_photo_gallery),
+                        modifier = Modifier.size(STOP_ICON_DP.dp),
+                    )
                 }
                 Spacer(Modifier.width(CAMERA_STOP_GAP_DP.dp))
             }

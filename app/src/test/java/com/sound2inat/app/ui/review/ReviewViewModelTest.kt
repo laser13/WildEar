@@ -29,7 +29,9 @@ import com.sound2inat.storage.DraftPhotoDao
 import com.sound2inat.storage.DraftPhotoEntity
 import com.sound2inat.storage.DraftRepository
 import com.sound2inat.storage.DraftStatus
+import com.sound2inat.storage.ImageImporter
 import com.sound2inat.storage.WavFileStore
+import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -1915,6 +1917,102 @@ class ReviewViewModelTest {
         assertThat(vm.state.value.habitatPhotos).hasSize(1)
         assertThat(vm.state.value.habitatPhotos[0].id).isEqualTo("p1")
     }
+
+    @Test
+    fun `onGalleryPicked imports N uris and writes N rows to DAO`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val draftId = "gallery-import-ok"
+            val draftDao = FakeDraftDao().apply {
+                insert(draftFor(draftId, status = DraftStatus.PENDING_REVIEW))
+            }
+            val photoDao = FakeDraftPhotoDao()
+            val photoStore = com.sound2inat.storage.PhotoFileStore(tmp.root)
+            // ImageImporter openStream receives whatever Uri objects the caller passes.
+            // In JVM-only tests Uri.parse returns null (Android stub), so we ignore
+            // the argument and always return a valid byte stream.
+            val importer = ImageImporter(
+                openStream = { java.io.ByteArrayInputStream("jpeg".toByteArray()) },
+                ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+            )
+            val repo = repo(draftDao, FakeDetectionDao())
+            val queue = makeQueue(draftRepo = repo)
+            val vm = ReviewViewModel(
+                draftId = draftId,
+                repo = repo,
+                player = FakeAudioPlayer(),
+                inference = noopInference(),
+                queue = queue,
+                ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+                habitatPhotosFlow = photoDao.photosForDraft(draftId),
+                photosDao = photoDao,
+                photoStore = photoStore,
+                imageImporter = importer,
+                externalScope = backgroundScope,
+            )
+
+            // Uri objects are Android stubs in JVM-only tests. We use mockk<Uri>()
+            // to create non-null instances; the fake openStream ignores the argument.
+            val placeholderUri: Uri = mockk()
+            vm.onGalleryPicked(draftId, listOf(placeholderUri, placeholderUri, placeholderUri))
+            advanceUntilIdle()
+
+            val inserted = photoDao.listForDraft(draftId)
+            assertThat(inserted).hasSize(3)
+            assertThat(inserted.map { it.draftId }).containsExactly(draftId, draftId, draftId)
+            inserted.forEach { entity ->
+                assertThat(java.io.File(entity.photoPath).exists()).isTrue()
+            }
+        }
+
+    @Test
+    fun `onGalleryPicked skips failed uris but imports the rest`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val draftId = "gallery-import-partial"
+            val draftDao = FakeDraftDao().apply {
+                insert(draftFor(draftId, status = DraftStatus.PENDING_REVIEW))
+            }
+            val photoDao = FakeDraftPhotoDao()
+            val photoStore = com.sound2inat.storage.PhotoFileStore(tmp.root)
+            // Control which calls succeed via a counter: call #2 returns null stream → IOException.
+            var callCount = 0
+            val importer = ImageImporter(
+                openStream = {
+                    callCount++
+                    if (callCount == 2) {
+                        null // null → IOException in ImageImporter
+                    } else {
+                        java.io.ByteArrayInputStream("jpeg".toByteArray())
+                    }
+                },
+                ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+            )
+            val repo = repo(draftDao, FakeDetectionDao())
+            val queue = makeQueue(draftRepo = repo)
+            val vm = ReviewViewModel(
+                draftId = draftId,
+                repo = repo,
+                player = FakeAudioPlayer(),
+                inference = noopInference(),
+                queue = queue,
+                ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+                habitatPhotosFlow = photoDao.photosForDraft(draftId),
+                photosDao = photoDao,
+                photoStore = photoStore,
+                imageImporter = importer,
+                externalScope = backgroundScope,
+            )
+
+            // 3 uris: first ok, second fails (null stream → IOException), third ok.
+            // Uri objects are Android stubs in JVM-only tests — use mockk<Uri>() for
+            // non-null instances; the fake openStream controls success/failure via a counter.
+            val placeholderUri: Uri = mockk()
+            vm.onGalleryPicked(draftId, listOf(placeholderUri, placeholderUri, placeholderUri))
+            advanceUntilIdle()
+
+            // Only 2 successful imports written to DAO; failed one is skipped.
+            val inserted = photoDao.listForDraft(draftId)
+            assertThat(inserted).hasSize(2)
+        }
 
     @Test
     fun `collapseObservationDetail resets state to NotLoaded`() =
