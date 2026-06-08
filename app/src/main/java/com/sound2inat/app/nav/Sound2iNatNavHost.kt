@@ -78,7 +78,19 @@ fun Sound2iNatNavHost(
                     }
                 },
                 onCancel = { nav.popBackStack() },
+                onRecordGif = { videoPath, draftId ->
+                    nav.navigate(Routes.gifEditor(videoPath, draftId))
+                },
             )
+        }
+        composable(
+            route = Routes.GIF_EDITOR,
+            arguments = listOf(
+                navArgument("videoPath") { type = NavType.StringType },
+                navArgument("draftId") { type = NavType.StringType },
+            ),
+        ) {
+            androidx.compose.material3.Text("GIF editor — coming in Task 3")
         }
         composable(
             route = Routes.PHOTO_REVIEW,

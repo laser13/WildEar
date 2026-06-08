@@ -385,4 +385,9 @@
     <string name="photos_submit_recreate_first">Recreate incomplete first</string>
     <string name="photos_submit_add_photos">Add photos to upload</string>
     <string name="photos_submit_upload">Upload to iNaturalist</string>
+
+    <!-- GIF capture -->
+    <string name="gif_capture_hint">Hold to record a GIF</string>
+    <string name="gif_recording_cd">Recording video for GIF</string>
+    <string name="gif_record_error">Couldn\'t record video</string>
 </resources>

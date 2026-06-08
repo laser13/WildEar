@@ -12,10 +12,13 @@ object Routes {
     const val PHOTO_CAPTURE = "photo_capture?draftId={draftId}"
     const val PHOTO_REVIEW = "photo_review/{photoDraftId}"
     const val SETTINGS = "settings"
+    const val GIF_EDITOR = "gif_editor?videoPath={videoPath}&draftId={draftId}"
     fun review(draftId: String) = "review/${encodeRouteArg(draftId)}"
     fun photoCapture(draftId: String? = null): String =
         draftId?.let { "photo_capture?draftId=${encodeRouteArg(it)}" } ?: "photo_capture"
     fun photoReview(photoDraftId: String): String = "photo_review/${encodeRouteArg(photoDraftId)}"
+    fun gifEditor(videoPath: String, draftId: String): String =
+        "gif_editor?videoPath=${encodeRouteArg(videoPath)}&draftId=${encodeRouteArg(draftId)}"
 
     private fun encodeRouteArg(value: String): String =
         URLEncoder.encode(value, StandardCharsets.UTF_8.toString())
