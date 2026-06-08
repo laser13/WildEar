@@ -41,6 +41,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -89,6 +90,7 @@ fun PhotoCaptureScreen(
     var zoomRatio by remember { mutableFloatStateOf(1f) }
     var minZoom by remember { mutableFloatStateOf(1f) }
     var maxZoom by remember { mutableFloatStateOf(1f) }
+    var flashTrigger by remember { mutableIntStateOf(0) }
 
     val zoomGestureDetector = remember(context) {
         ScaleGestureDetector(
@@ -276,6 +278,7 @@ fun PhotoCaptureScreen(
                             enabled = imageCapture != null,
                             modifier = Modifier.size(72.dp),
                             onClick = {
+                                flashTrigger++
                                 val capture = imageCapture ?: return@FilledTonalIconButton
                                 val prepared = vm.prepareOutputFile()
                                 val options = ImageCapture.OutputFileOptions.Builder(prepared.file).build()
@@ -349,6 +352,16 @@ fun PhotoCaptureScreen(
                 }
             }
         }
+        LastShotThumbnail(
+            path = state.lastThumbnailPath,
+            contentDescription = stringResource(R.string.photos_capture_last_photo),
+            onClick = { state.draftId?.let(onDone) },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(end = 20.dp, bottom = 96.dp),
+        )
+        CaptureFlashOverlay(trigger = flashTrigger)
     }
 
     if (showDiscardDialog) {
