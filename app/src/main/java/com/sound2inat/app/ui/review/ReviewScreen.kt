@@ -1151,8 +1151,6 @@ private fun HabitatPhotoStrip(
 ) {
     val context = LocalContext.current
     var pendingPhotoId by remember { mutableStateOf<String?>(null) }
-    var pendingUri by remember { mutableStateOf<android.net.Uri?>(null) }
-
     var pendingPhotoPath by remember { mutableStateOf<String?>(null) }
 
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
@@ -1162,7 +1160,6 @@ private fun HabitatPhotoStrip(
             vm.onPhotoTaken(draftId, id, path)
         }
         pendingPhotoId = null
-        pendingUri = null
         pendingPhotoPath = null
     }
     val openGallery = rememberGalleryPicker { uris ->
@@ -1187,7 +1184,6 @@ private fun HabitatPhotoStrip(
                         val newId = UUID.randomUUID().toString()
                         val (uri, path) = vm.preparePhotoCaptureWithPath(context, draftId, newId)
                         pendingPhotoId = newId
-                        pendingUri = uri
                         pendingPhotoPath = path
                         launcher.launch(uri)
                     },

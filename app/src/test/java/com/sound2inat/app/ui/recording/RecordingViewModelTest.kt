@@ -225,6 +225,46 @@ class RecordingViewModelTest {
         assertThat(photoRows.map { it.draftId }).containsExactly("d1", "d1")
     }
 
+    @Test
+    fun `cancelling recording discards buffered gallery photos and does not write to DAO`() =
+        runTest {
+            val photoRows = mutableListOf<DraftPhotoEntity>()
+            val fakePhotoDao = FakeDraftPhotoDao(photoRows)
+            val photoStore = PhotoFileStore(tmp.root)
+            fakeController.setState(
+                RecordingSessionState.Recording(
+                    draftId = "d_cancel",
+                    recordingStartMs = 0L,
+                    elapsedMs = 1000L,
+                    rms = 0f,
+                    gpsFix = null,
+                    locationTimedOut = false,
+                    warningSoftLimit = false,
+                    backlogWindows = 0,
+                    detections = emptyList(),
+                    lastDetection = null,
+                ),
+            )
+            val vm = buildVm(photoDao = fakePhotoDao, photoStore = photoStore)
+            runCurrent()
+
+            // Import two URIs — with UnconfinedTestDispatcher they complete synchronously.
+            vm.onImagesImported("d_cancel", listOf(Uri.parse("content://x/1"), Uri.parse("content://x/2")))
+            runCurrent()
+
+            // Photos buffered in memory but not yet in DAO.
+            assertThat((vm.state.value as RecordingUiState.Recording).habitatPhotoCount).isEqualTo(2)
+            assertThat(photoRows).isEmpty()
+
+            // Cancel: transition to Idle → discardPendingPhotos must clear the buffer.
+            fakeController.setState(RecordingSessionState.Idle)
+            runCurrent()
+
+            // After cancel: DAO must remain empty, UI state is Idle.
+            assertThat(photoRows).isEmpty()
+            assertThat(vm.state.value).isEqualTo(RecordingUiState.Idle)
+        }
+
     private fun grantedPerms() = FakePerms(
         mapOf(
             Permission.RECORD_AUDIO to PermissionStatus.GRANTED,

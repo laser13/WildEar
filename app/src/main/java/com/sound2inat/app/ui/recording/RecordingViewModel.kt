@@ -184,6 +184,9 @@ class RecordingViewModel(
                 val file = photoStore.newPhotoFile(draftId, photoId)
                 try {
                     imageImporter.copyToFile(uri, file)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    file.delete()
+                    throw e
                 } catch (e: IOException) {
                     file.delete()
                     continue
@@ -204,6 +207,8 @@ class RecordingViewModel(
     }
 
     private fun discardPendingPhotos() {
+        importJobs.forEach { it.cancel() }
+        importJobs.clear()
         val toDiscard = pendingPhotos.toList()
         pendingPhotos.clear()
         toDiscard.forEach { photoStore.newPhotoFile(it.draftId, it.id).delete() }

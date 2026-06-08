@@ -597,12 +597,12 @@ class ReviewViewModel(
 
     /** Persists a newly captured photo entity to the database. */
     fun onPhotoTaken(draftId: String, photoId: String, photoPath: String) {
-        scope.launch(Dispatchers.IO) { photoController.onPhotoTaken(draftId, photoId, photoPath) }
+        scope.launch(ioDispatcher) { photoController.onPhotoTaken(draftId, photoId, photoPath) }
     }
 
     /** Removes a photo from the database and deletes the file from disk. */
     fun onPhotoDeleted(photoId: String, photoPath: String) {
-        scope.launch(Dispatchers.IO) { photoController.onPhotoDeleted(photoId, photoPath) }
+        scope.launch(ioDispatcher) { photoController.onPhotoDeleted(photoId, photoPath) }
     }
 
     /**
@@ -612,7 +612,7 @@ class ReviewViewModel(
     fun onGalleryPicked(draftId: String, uris: List<android.net.Uri>) {
         val store = photoStore ?: return
         val importer = imageImporter ?: return
-        scope.launch(Dispatchers.IO) {
+        scope.launch(ioDispatcher) {
             for (uri in uris) {
                 val photoId = UUID.randomUUID().toString()
                 val file = store.newPhotoFile(draftId, photoId)
@@ -622,7 +622,7 @@ class ReviewViewModel(
                     file.delete()
                     continue
                 }
-                onPhotoTaken(draftId, photoId, file.absolutePath)
+                photoController.onPhotoTaken(draftId, photoId, file.absolutePath)
             }
         }
     }
