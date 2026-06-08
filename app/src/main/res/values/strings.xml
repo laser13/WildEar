@@ -296,6 +296,8 @@
     <string name="photos_capture_import_error">Couldn\'t import photo</string>
     <string name="photos_capture_last_photo">Last photo, tap to review</string>
     <string name="photos_capture_discard_title">Discard photo session?</string>
+    <string name="photos_capture_torch_on">Turn flashlight on</string>
+    <string name="photos_capture_torch_off">Turn flashlight off</string>
     <string name="photos_capture_discard_keep">Keep album</string>
     <string name="photos_capture_discard_confirm">Discard</string>
     <!-- %1$d = number of photos taken -->

@@ -6,6 +6,7 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
+import androidx.camera.core.TorchState
 import androidx.camera.core.ZoomState
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
@@ -22,6 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.FlashOff
+import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material3.AlertDialog
@@ -32,6 +35,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -91,6 +95,8 @@ fun PhotoCaptureScreen(
     var minZoom by remember { mutableFloatStateOf(1f) }
     var maxZoom by remember { mutableFloatStateOf(1f) }
     var flashTrigger by remember { mutableIntStateOf(0) }
+    var torchOn by remember { mutableStateOf(false) }
+    var hasFlashUnit by remember { mutableStateOf(false) }
 
     val zoomGestureDetector = remember(context) {
         ScaleGestureDetector(
@@ -165,6 +171,22 @@ fun PhotoCaptureScreen(
         }
     }
 
+    DisposableEffect(camera, lifecycleOwner) {
+        val info = camera?.cameraInfo
+        if (info == null) {
+            hasFlashUnit = false
+            onDispose { }
+        } else {
+            hasFlashUnit = info.hasFlashUnit()
+            val torchLiveData = info.torchState
+            val observer = Observer<Int> { value ->
+                torchOn = value == TorchState.ON
+            }
+            torchLiveData.observe(lifecycleOwner, observer)
+            onDispose { torchLiveData.removeObserver(observer) }
+        }
+    }
+
     DisposableEffect(previewView, zoomGestureDetector) {
         previewView.setOnTouchListener { _, event ->
             zoomGestureDetector.onTouchEvent(event)
@@ -227,6 +249,30 @@ fun PhotoCaptureScreen(
                             }
                             if (maxZoom >= 4f) {
                                 ZoomChip("4x", selected = isZoomSelected(zoomRatio, 4f), onClick = { setZoom(4f) })
+                            }
+                            if (hasFlashUnit) {
+                                FilledTonalIconButton(
+                                    onClick = { camera?.cameraControl?.enableTorch(!torchOn) },
+                                    modifier = Modifier.size(40.dp),
+                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                        containerColor = if (torchOn) {
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceVariant
+                                        },
+                                    ),
+                                ) {
+                                    androidx.compose.material3.Icon(
+                                        imageVector = if (torchOn) Icons.Filled.FlashOn else Icons.Filled.FlashOff,
+                                        contentDescription = stringResource(
+                                            if (torchOn) {
+                                                R.string.photos_capture_torch_off
+                                            } else {
+                                                R.string.photos_capture_torch_on
+                                            },
+                                        ),
+                                    )
+                                }
                             }
                         }
                     }
