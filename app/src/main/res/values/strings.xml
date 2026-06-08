@@ -291,6 +291,8 @@
     <string name="photos_capture_open_settings">Open settings</string>
     <string name="photos_capture_checking_permission">Checking camera permission…</string>
     <string name="photos_capture_default_error">Photo capture failed.</string>
+    <string name="photos_capture_from_gallery">Choose from gallery</string>
+    <string name="photos_capture_import_error">Couldn\'t import photo</string>
     <string name="photos_capture_discard_title">Discard photo session?</string>
     <string name="photos_capture_discard_keep">Keep album</string>
     <string name="photos_capture_discard_confirm">Discard</string>

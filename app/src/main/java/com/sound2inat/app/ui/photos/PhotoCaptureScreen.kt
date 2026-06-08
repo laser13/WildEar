@@ -179,6 +179,10 @@ fun PhotoCaptureScreen(
     }
 
     val defaultErrorStr = stringResource(R.string.photos_capture_default_error)
+    val importErrorStr = stringResource(R.string.photos_capture_import_error)
+    val openGallery = rememberGalleryPicker { uris ->
+        scope.launch { vm.onImagesImported(uris, importErrorStr) }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         when {
@@ -239,6 +243,15 @@ fun PhotoCaptureScreen(
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        IconButton(
+                            onClick = openGallery,
+                            modifier = Modifier.size(48.dp),
+                        ) {
+                            androidx.compose.material3.Icon(
+                                imageVector = Icons.Outlined.PhotoLibrary,
+                                contentDescription = stringResource(R.string.photos_capture_from_gallery),
+                            )
+                        }
                         IconButton(
                             onClick = {
                                 when {

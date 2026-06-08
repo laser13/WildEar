@@ -1,11 +1,13 @@
 package com.sound2inat.app.ui.photos
 
+import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import com.sound2inat.app.permissions.Permission
 import com.sound2inat.app.permissions.PermissionStatus
 import com.sound2inat.app.permissions.PermissionsController
 import com.sound2inat.location.LocationProvider
+import com.sound2inat.storage.ImageImporter
 import com.sound2inat.storage.PhotoDraftRepository
 import com.sound2inat.storage.PhotoObservationFileStore
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -13,7 +15,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
 
@@ -39,6 +44,7 @@ class PhotoCaptureViewModel(
     private val repo: PhotoDraftRepository,
     private val fileStore: PhotoObservationFileStore,
     private val locationProvider: LocationProvider,
+    private val imageImporter: ImageImporter,
     private val nowMs: () -> Long = { System.currentTimeMillis() },
 ) : ViewModel() {
     @Inject constructor(
@@ -46,17 +52,20 @@ class PhotoCaptureViewModel(
         repo: PhotoDraftRepository,
         fileStore: PhotoObservationFileStore,
         locationProvider: LocationProvider,
+        imageImporter: ImageImporter,
     ) : this(
         savedStateHandle = savedStateHandle,
         repo = repo,
         fileStore = fileStore,
         locationProvider = locationProvider,
+        imageImporter = imageImporter,
         nowMs = { System.currentTimeMillis() },
     )
 
     private val _state = MutableStateFlow(PhotoCaptureGateUiState())
     val state: StateFlow<PhotoCaptureGateUiState> = _state.asStateFlow()
     private var initialized = false
+    private val saveMutex = Mutex()
 
     suspend fun initWithPermissions(permissions: PermissionsController) {
         if (initialized) return
@@ -92,7 +101,7 @@ class PhotoCaptureViewModel(
         file: File,
         width: Int?,
         height: Int?,
-    ) {
+    ) = saveMutex.withLock {
         val draftId = checkNotNull(_state.value.draftId) { "photo draft is not ready yet" }
         val bounds = readImageBounds(file)
         repo.addImage(
@@ -110,6 +119,32 @@ class PhotoCaptureViewModel(
             lastThumbnailPath = file.absolutePath,
             error = null,
         )
+    }
+
+    /**
+     * Imports photos picked from the gallery. Each uri is copied into a fresh file
+     * and then routed through [onPhotoSaved] (which reads bounds + persists). A
+     * failed copy is skipped and [importErrorMessage] is surfaced after the full batch;
+     * the remaining items continue regardless.
+     */
+    suspend fun onImagesImported(uris: List<Uri>, importErrorMessage: String) {
+        val draftId = checkNotNull(_state.value.draftId) { "photo draft is not ready yet" }
+        var hadError = false
+        for (uri in uris) {
+            val photoId = UUID.randomUUID().toString()
+            val file = fileStore.newPhotoFile(draftId, photoId)
+            try {
+                imageImporter.copyToFile(uri, file)
+            } catch (e: IOException) {
+                file.delete()
+                hadError = true
+                continue
+            }
+            onPhotoSaved(photoId = photoId, file = file, width = null, height = null)
+        }
+        if (hadError) {
+            _state.value = _state.value.copy(error = importErrorMessage)
+        }
     }
 
     fun onPhotoCaptureFailed(photoId: String, file: File, message: String) {
