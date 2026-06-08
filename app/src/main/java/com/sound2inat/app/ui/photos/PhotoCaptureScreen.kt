@@ -9,7 +9,14 @@ import androidx.camera.core.Preview
 import androidx.camera.core.TorchState
 import androidx.camera.core.ZoomState
 import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.video.Quality
+import androidx.camera.video.QualitySelector
+import androidx.camera.video.Recorder
+import androidx.camera.video.VideoCapture
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +40,7 @@ import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -46,12 +54,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -66,13 +78,16 @@ import com.sound2inat.app.R
 import com.sound2inat.app.permissions.LocalPermissionsController
 import com.sound2inat.app.ui.theme.cornerLarge24
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import java.util.UUID
 import kotlin.math.abs
 
-@Suppress("FunctionNaming")
+@Suppress("FunctionNaming", "LongMethod")
 @Composable
 fun PhotoCaptureScreen(
     onDone: (String) -> Unit,
     onCancel: () -> Unit,
+    onRecordGif: (videoPath: String, draftId: String) -> Unit,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -97,6 +112,18 @@ fun PhotoCaptureScreen(
     var flashTrigger by remember { mutableIntStateOf(0) }
     var torchOn by remember { mutableStateOf(false) }
     var hasFlashUnit by remember { mutableStateOf(false) }
+    var captureMode by remember { mutableStateOf(CaptureMode.Photo) }
+    val recorder = remember {
+        Recorder.Builder()
+            .setQualitySelector(QualitySelector.from(Quality.HD))
+            .build()
+    }
+    val videoCapture = remember { VideoCapture.withOutput(recorder) }
+    var videoRecorder by remember { mutableStateOf<VideoRecorder?>(null) }
+    var recordingMs by remember { mutableLongStateOf(0L) }
+    var isRecording by remember { mutableStateOf(false) }
+    var videoBound by remember { mutableStateOf(false) }
+    var recordRequested by remember { mutableStateOf(false) }
 
     val zoomGestureDetector = remember(context) {
         ScaleGestureDetector(
@@ -116,7 +143,7 @@ fun PhotoCaptureScreen(
         vm.initWithPermissions(permissions)
     }
 
-    DisposableEffect(state.canBindCamera, lifecycleOwner) {
+    DisposableEffect(state.canBindCamera, captureMode, lifecycleOwner) {
         if (!state.canBindCamera) {
             onDispose { }
         } else {
@@ -127,23 +154,38 @@ fun PhotoCaptureScreen(
                     val preview = Preview.Builder().build().also {
                         it.setSurfaceProvider(previewView.surfaceProvider)
                     }
-                    val capture = ImageCapture.Builder()
-                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
-                        .build()
                     runCatching {
                         provider.unbindAll()
-                        val boundCamera = provider.bindToLifecycle(
-                            lifecycleOwner,
-                            CameraSelector.DEFAULT_BACK_CAMERA,
-                            preview,
-                            capture,
-                        )
-                        cameraProvider = provider
-                        imageCapture = capture
-                        camera = boundCamera
+                        videoBound = false
+                        if (captureMode == CaptureMode.Photo) {
+                            val capture = ImageCapture.Builder()
+                                .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                                .build()
+                            val boundCamera = provider.bindToLifecycle(
+                                lifecycleOwner,
+                                CameraSelector.DEFAULT_BACK_CAMERA,
+                                preview,
+                                capture,
+                            )
+                            cameraProvider = provider
+                            imageCapture = capture
+                            camera = boundCamera
+                        } else {
+                            val boundCamera = provider.bindToLifecycle(
+                                lifecycleOwner,
+                                CameraSelector.DEFAULT_BACK_CAMERA,
+                                preview,
+                                videoCapture,
+                            )
+                            cameraProvider = provider
+                            imageCapture = null
+                            camera = boundCamera
+                            videoBound = true
+                        }
                     }.onFailure {
                         imageCapture = null
                         camera = null
+                        videoBound = false
                     }
                 },
                 mainExecutor,
@@ -152,6 +194,7 @@ fun PhotoCaptureScreen(
                 cameraProvider?.unbindAll()
                 imageCapture = null
                 camera = null
+                videoBound = false
             }
         }
     }
@@ -203,6 +246,78 @@ fun PhotoCaptureScreen(
     }
 
     val defaultErrorStr = stringResource(R.string.photos_capture_default_error)
+    val gifRecordErrorStr = stringResource(R.string.gif_record_error)
+
+    fun takePhoto() {
+        flashTrigger++
+        val capture = imageCapture ?: return
+        val prepared = vm.prepareOutputFile()
+        val options = ImageCapture.OutputFileOptions.Builder(prepared.file).build()
+        capture.takePicture(
+            options,
+            mainExecutor,
+            object : ImageCapture.OnImageSavedCallback {
+                override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
+                    scope.launch {
+                        vm.onPhotoSaved(
+                            photoId = prepared.photoId,
+                            file = prepared.file,
+                            width = null,
+                            height = null,
+                        )
+                    }
+                }
+
+                override fun onError(exception: ImageCaptureException) {
+                    vm.onPhotoCaptureFailed(
+                        photoId = prepared.photoId,
+                        file = prepared.file,
+                        message = exception.message ?: defaultErrorStr,
+                    )
+                }
+            },
+        )
+    }
+
+    fun startRecording() {
+        if (isRecording) return
+        if (!videoBound) return
+        val draftId = state.draftId ?: return
+        val temp = context.cacheDir.resolve("gif-${UUID.randomUUID()}.mp4")
+        val vr = VideoRecorder(context, videoCapture)
+        videoRecorder = vr
+        isRecording = true
+        recordingMs = 0L
+        vr.start(
+            target = temp,
+            onElapsed = { ms -> recordingMs = ms },
+            onFinalized = { ok ->
+                isRecording = false
+                videoRecorder = null
+                captureMode = CaptureMode.Photo
+                if (ok) {
+                    onRecordGif(temp.absolutePath, draftId)
+                } else {
+                    // onPhotoCaptureFailed calls file.delete() internally
+                    vm.onPhotoCaptureFailed(
+                        photoId = "",
+                        file = temp,
+                        message = gifRecordErrorStr,
+                    )
+                }
+            },
+        )
+    }
+
+    fun stopRecording() {
+        videoRecorder?.stop()
+    }
+
+    LaunchedEffect(Unit) {
+        snapshotFlow { recordRequested && videoBound && !isRecording }
+            .collect { ready -> if (ready) startRecording() }
+    }
+
     val importErrorStr = stringResource(R.string.photos_capture_import_error)
     val openGallery = rememberGalleryPicker { uris ->
         scope.launch { vm.onImagesImported(uris, importErrorStr) }
@@ -227,7 +342,15 @@ fun PhotoCaptureScreen(
                     Column(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
+                        if (isRecording) {
+                            Text(
+                                text = "${recordingMs / 1000}.${(recordingMs % 1000) / 100}s / ${MAX_GIF_RECORD_MS / 1000}s",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -320,44 +443,60 @@ fun PhotoCaptureScreen(
                                 contentDescription = stringResource(R.string.photos_capture_cancel),
                             )
                         }
-                        FilledTonalIconButton(
-                            enabled = imageCapture != null,
+                        Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier.size(72.dp),
-                            onClick = {
-                                flashTrigger++
-                                val capture = imageCapture ?: return@FilledTonalIconButton
-                                val prepared = vm.prepareOutputFile()
-                                val options = ImageCapture.OutputFileOptions.Builder(prepared.file).build()
-                                capture.takePicture(
-                                    options,
-                                    mainExecutor,
-                                    object : ImageCapture.OnImageSavedCallback {
-                                        override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
-                                            scope.launch {
-                                                vm.onPhotoSaved(
-                                                    photoId = prepared.photoId,
-                                                    file = prepared.file,
-                                                    width = null,
-                                                    height = null,
-                                                )
+                        ) {
+                            FilledTonalIconButton(
+                                enabled = imageCapture != null || videoBound,
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .pointerInput(imageCapture, videoCapture) {
+                                        awaitEachGesture {
+                                            awaitFirstDown()
+                                            var longPress = false
+                                            val up = try {
+                                                withTimeout(LONG_PRESS_THRESHOLD_MS) {
+                                                    waitForUpOrCancellation()
+                                                }
+                                            } catch (_: PointerEventTimeoutCancellationException) {
+                                                longPress = true
+                                                null
+                                            }
+                                            when {
+                                                longPress -> {
+                                                    captureMode = CaptureMode.Video
+                                                    recordRequested = true
+                                                    waitForUpOrCancellation()
+                                                    recordRequested = false
+                                                    stopRecording()
+                                                    if (videoRecorder == null) captureMode = CaptureMode.Photo
+                                                }
+                                                up != null -> takePhoto()
+                                                // else: gesture cancelled -> no-op
                                             }
                                         }
-
-                                        override fun onError(exception: ImageCaptureException) {
-                                            vm.onPhotoCaptureFailed(
-                                                photoId = prepared.photoId,
-                                                file = prepared.file,
-                                                message = exception.message ?: defaultErrorStr,
-                                            )
-                                        }
                                     },
+                                onClick = {},
+                            ) {
+                                androidx.compose.material3.Icon(
+                                    imageVector = Icons.Filled.CameraAlt,
+                                    contentDescription = stringResource(
+                                        if (isRecording) {
+                                            R.string.gif_recording_cd
+                                        } else {
+                                            R.string.photos_capture_shutter
+                                        },
+                                    ),
                                 )
-                            },
-                        ) {
-                            androidx.compose.material3.Icon(
-                                imageVector = Icons.Filled.CameraAlt,
-                                contentDescription = stringResource(R.string.photos_capture_shutter),
-                            )
+                            }
+                            if (isRecording) {
+                                CircularProgressIndicator(
+                                    progress = { recordingMs / MAX_GIF_RECORD_MS.toFloat() },
+                                    modifier = Modifier.size(72.dp),
+                                    strokeWidth = 3.dp,
+                                )
+                            }
                         }
                         IconButton(
                             enabled = state.doneEnabled && state.draftId != null,

@@ -11,6 +11,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.sound2inat.app.ui.home.HomeScreen
+import com.sound2inat.app.ui.photos.GifEditorScreen
 import com.sound2inat.app.ui.photos.PhotoCaptureScreen
 import com.sound2inat.app.ui.photos.PhotoReviewScreen
 import com.sound2inat.app.ui.photos.PhotosScreen
@@ -78,6 +79,25 @@ fun Sound2iNatNavHost(
                     }
                 },
                 onCancel = { nav.popBackStack() },
+                onRecordGif = { videoPath, draftId ->
+                    nav.navigate(Routes.gifEditor(videoPath, draftId))
+                },
+            )
+        }
+        composable(
+            route = Routes.GIF_EDITOR,
+            arguments = listOf(
+                navArgument("videoPath") { type = NavType.StringType },
+                navArgument("draftId") { type = NavType.StringType },
+            ),
+        ) {
+            GifEditorScreen(
+                onDone = { draftId ->
+                    nav.navigate(
+                        Routes.photoReview(draftId)
+                    ) { popUpTo(Routes.GIF_EDITOR) { inclusive = true } }
+                },
+                onBack = { nav.popBackStack() },
             )
         }
         composable(

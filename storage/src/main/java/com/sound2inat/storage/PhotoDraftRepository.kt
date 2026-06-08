@@ -87,6 +87,7 @@ class PhotoDraftRepository(
         takenAtUtcMs: Long,
         width: Int?,
         height: Int?,
+        mimeType: String = "image/jpeg",
     ) = withContext(ioDispatcher) {
         val draft = draftDao.getById(draftId) ?: error("photo draft $draftId missing")
         val sortOrder = imageDao.listForDraft(draftId).size
@@ -104,6 +105,7 @@ class PhotoDraftRepository(
                     sortOrder = sortOrder,
                     width = width,
                     height = height,
+                    mimeType = mimeType,
                 ),
             )
             draftDao.update(draft.copy(updatedAtUtcMs = nowMs()))

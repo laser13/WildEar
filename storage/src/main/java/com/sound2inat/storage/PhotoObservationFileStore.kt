@@ -17,6 +17,11 @@ class PhotoObservationFileStore(private val rootDir: File) {
         return File(dir, "$photoId-original.jpg")
     }
 
+    fun gifFile(photoDraftId: String, photoId: String): File {
+        val dir = File(rootDir, photoDraftId).apply { mkdirs() }
+        return File(dir, "$photoId.gif")
+    }
+
     fun deleteDraftFiles(photoDraftId: String) {
         File(rootDir, photoDraftId).deleteRecursively()
     }
