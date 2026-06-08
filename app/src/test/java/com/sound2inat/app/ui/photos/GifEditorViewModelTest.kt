@@ -1,0 +1,84 @@
+package com.sound2inat.app.ui.photos
+
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.google.common.truth.Truth.assertThat
+import com.sound2inat.gif.GifParams
+import com.sound2inat.gif.GifResult
+import com.sound2inat.storage.PhotoDraftRepository
+import com.sound2inat.storage.PhotoObservationFileStore
+import com.sound2inat.storage.Sound2iNatDb
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+
+@Config(sdk = [33])
+@RunWith(RobolectricTestRunner::class)
+class GifEditorViewModelTest {
+    @get:Rule val tmp = TemporaryFolder()
+    private lateinit var db: Sound2iNatDb
+    private lateinit var fileStore: PhotoObservationFileStore
+    private lateinit var repo: PhotoDraftRepository
+    private val testDispatcher = UnconfinedTestDispatcher()
+
+    @Before fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+        db = Room.inMemoryDatabaseBuilder(
+            ApplicationProvider.getApplicationContext(), Sound2iNatDb::class.java,
+        ).allowMainThreadQueries().build()
+        fileStore = PhotoObservationFileStore(tmp.root)
+        repo = PhotoDraftRepository(
+            draftDao = db.photoDrafts(), imageDao = db.photoDraftImages(), fileStore = fileStore,
+            nowMs = { 1L }, idFactory = { "id" }, ioDispatcher = testDispatcher,
+            runInTransaction = { it() },
+        )
+    }
+
+    @After fun tearDown() {
+        Dispatchers.resetMain()
+        db.close()
+    }
+
+    @Test
+    fun `creating a gif persists an image-gif draft photo and deletes the temp video`() = runTest {
+        val draftId = repo.createDraft(1L, null, null, null)
+        val tempVideo = File(tmp.root, "clip.mp4").apply { writeText("video") }
+        // Fake encoder: writes a tiny gif to the target it is given.
+        val fakeEncode: suspend (com.sound2inat.gif.GifRequest, File) -> GifResult = { _, target ->
+            target.writeBytes("GIF89a".toByteArray())
+            GifResult(target, GifParams(12, 500), target.length())
+        }
+        val vm = GifEditorViewModel(
+            repo = repo, fileStore = fileStore,
+            videoPath = tempVideo.absolutePath, draftId = draftId,
+            clipDurationMs = { 8_000L },
+            frameWidthPx = 1000, frameHeightPx = 600,
+            encode = fakeEncode,
+            nowMs = { 42L },
+        )
+
+        // Crop is auto-initialised to the centred max square (600) → createGif is enabled.
+        assertThat(vm.state.value.cropSizePx).isEqualTo(600)
+        assertThat(vm.state.value.canCreate).isTrue()
+
+        vm.createGif()
+        // Wait for the launched coroutine (Unconfined → completes inline in runTest).
+
+        val images = db.photoDraftImages().listForDraft(draftId)
+        assertThat(images).hasSize(1)
+        assertThat(images[0].mimeType).isEqualTo("image/gif")
+        assertThat(images[0].photoPath).endsWith(".gif")
+        assertThat(tempVideo.exists()).isFalse()
+    }
+}

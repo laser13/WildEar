@@ -11,6 +11,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.sound2inat.app.ui.home.HomeScreen
+import com.sound2inat.app.ui.photos.GifEditorScreen
 import com.sound2inat.app.ui.photos.PhotoCaptureScreen
 import com.sound2inat.app.ui.photos.PhotoReviewScreen
 import com.sound2inat.app.ui.photos.PhotosScreen
@@ -90,7 +91,14 @@ fun Sound2iNatNavHost(
                 navArgument("draftId") { type = NavType.StringType },
             ),
         ) {
-            androidx.compose.material3.Text("GIF editor — coming in Task 3")
+            GifEditorScreen(
+                onDone = { draftId ->
+                    nav.navigate(
+                        Routes.photoReview(draftId)
+                    ) { popUpTo(Routes.GIF_EDITOR) { inclusive = true } }
+                },
+                onBack = { nav.popBackStack() },
+            )
         }
         composable(
             route = Routes.PHOTO_REVIEW,
