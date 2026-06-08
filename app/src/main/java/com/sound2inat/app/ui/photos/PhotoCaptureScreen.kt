@@ -59,6 +59,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
@@ -122,6 +123,7 @@ fun PhotoCaptureScreen(
     var recordingMs by remember { mutableLongStateOf(0L) }
     var isRecording by remember { mutableStateOf(false) }
     var videoBound by remember { mutableStateOf(false) }
+    var recordRequested by remember { mutableStateOf(false) }
 
     val zoomGestureDetector = remember(context) {
         ScaleGestureDetector(
@@ -278,6 +280,7 @@ fun PhotoCaptureScreen(
     }
 
     fun startRecording() {
+        if (isRecording) return
         if (!videoBound) return
         val draftId = state.draftId ?: return
         val temp = context.cacheDir.resolve("gif-${UUID.randomUUID()}.mp4")
@@ -308,6 +311,11 @@ fun PhotoCaptureScreen(
 
     fun stopRecording() {
         videoRecorder?.stop()
+    }
+
+    LaunchedEffect(Unit) {
+        snapshotFlow { recordRequested && videoBound && !isRecording }
+            .collect { ready -> if (ready) startRecording() }
     }
 
     val importErrorStr = stringResource(R.string.photos_capture_import_error)
@@ -458,9 +466,11 @@ fun PhotoCaptureScreen(
                                             when {
                                                 longPress -> {
                                                     captureMode = CaptureMode.Video
-                                                    startRecording()
+                                                    recordRequested = true
                                                     waitForUpOrCancellation()
+                                                    recordRequested = false
                                                     stopRecording()
+                                                    if (videoRecorder == null) captureMode = CaptureMode.Photo
                                                 }
                                                 up != null -> takePhoto()
                                                 // else: gesture cancelled -> no-op
