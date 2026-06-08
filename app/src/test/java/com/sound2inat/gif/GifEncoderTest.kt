@@ -3,6 +3,8 @@ package com.sound2inat.gif
 import android.graphics.Bitmap
 import android.graphics.Color
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -113,6 +115,45 @@ class GifEncoderTest {
             enc.encode(req, tmp, maxBytes = 10L) // impossibly small
         } catch (e: GifTooLargeException) { thrown = true }
         assertThat(thrown).isTrue()
+    }
+
+    /**
+     * Verifies that if [GifFrameSource.frameAt] throws [CancellationException] (simulating
+     * coroutine cancellation mid-encode), the partial output file is deleted and the exception
+     * propagates to the caller.
+     *
+     * Strategy: a fake source throws CancellationException on the second frame. This is
+     * deterministic — the encoder always attempts at least two frames for a 1s window — so
+     * the test is stable and not flaky.
+     */
+    @Test
+    fun `GifEncoder deletes partial file and propagates CancellationException on cancellation`() = runTest {
+        val tmp = java.io.File.createTempFile("out_cancel", ".gif")
+        var frameCallCount = 0
+        val cancellingSource: (String) -> GifFrameSource = {
+            object : GifFrameSource {
+                override fun frameSize() = 200 to 200
+                override fun frameAt(timeUs: Long, targetW: Int, targetH: Int): Bitmap? {
+                    frameCallCount++
+                    if (frameCallCount >= 2) throw CancellationException("test cancellation")
+                    return Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+                        .apply { eraseColor(Color.RED) }
+                }
+                override fun close() = Unit
+            }
+        }
+        val enc = GifEncoder(
+            openFrameSource = cancellingSource,
+            ioDispatcher = kotlinx.coroutines.test.UnconfinedTestDispatcher(),
+        )
+        var caughtCancellation = false
+        try {
+            enc.encode(GifRequest("x", 0L, 1000L, 0, 0, 200), tmp, maxBytes = 10_000_000L)
+        } catch (e: CancellationException) {
+            caughtCancellation = true
+        }
+        assertThat(caughtCancellation).isTrue()
+        assertThat(tmp.exists()).isFalse()
     }
 
     @Test

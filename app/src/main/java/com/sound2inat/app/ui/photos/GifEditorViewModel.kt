@@ -25,6 +25,8 @@ data class GifEditorUiState(
     val cropLeftPx: Int = 0,
     val cropTopPx: Int = 0,
     val cropSizePx: Int = 0,
+    val frameWidthPx: Int = 0,
+    val frameHeightPx: Int = 0,
     val isRendering: Boolean = false,
     val doneGifPath: String? = null,
     val error: GifEditorError? = null,
@@ -61,6 +63,8 @@ class GifEditorViewModel(
                 cropLeftPx = (frameWidthPx - side) / 2,
                 cropTopPx = (frameHeightPx - side) / 2,
                 cropSizePx = side,
+                frameWidthPx = frameWidthPx,
+                frameHeightPx = frameHeightPx,
             ),
         )
     }

@@ -1,6 +1,7 @@
 package com.sound2inat.gif
 
 import android.graphics.Bitmap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -51,21 +52,26 @@ class GifEncoder(
 ) {
     suspend fun encode(req: GifRequest, target: File, maxBytes: Long): GifResult =
         withContext(ioDispatcher) {
-            openFrameSource(req.videoPath).use { source ->
-                var params = GifSizeLadder.steps.first()
-                while (true) {
-                    coroutineContext.ensureActive() // cooperative cancellation between re-encodes
-                    val bytes = renderOnce(source, req, target, params)
-                    if (bytes <= maxBytes) return@use GifResult(target, params, bytes)
-                    val nextParams = GifSizeLadder.next(params)
-                    if (nextParams == null) {
-                        target.delete()
-                        throw GifTooLargeException(bytes)
+            try {
+                openFrameSource(req.videoPath).use { source ->
+                    var params = GifSizeLadder.steps.first()
+                    while (true) {
+                        coroutineContext.ensureActive() // cooperative cancellation between re-encodes
+                        val bytes = renderOnce(source, req, target, params)
+                        if (bytes <= maxBytes) return@use GifResult(target, params, bytes)
+                        val nextParams = GifSizeLadder.next(params)
+                        if (nextParams == null) {
+                            target.delete()
+                            throw GifTooLargeException(bytes)
+                        }
+                        params = nextParams
                     }
-                    params = nextParams
+                    @Suppress("UNREACHABLE_CODE")
+                    error("unreachable")
                 }
-                @Suppress("UNREACHABLE_CODE")
-                error("unreachable")
+            } catch (e: CancellationException) {
+                target.delete()
+                throw e
             }
         }
 

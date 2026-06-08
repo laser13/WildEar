@@ -81,15 +81,16 @@ class GifEditorViewModelFactory @Inject constructor(
 ) {
     fun create(videoPath: String, draftId: String): GifEditorViewModel {
         val encoder = GifEncoder(openFrameSource = { path -> RetrieverFrameSource(path) })
-        // Read clip duration + upright frame dims once (short-lived retriever).
-        val probe = RetrieverFrameSource(videoPath)
-        val (w, h) = probe.frameSize()
+        // Read clip duration + upright frame dims once (short-lived retrievers).
+        val (w, h) = RetrieverFrameSource(videoPath).use { probe -> probe.frameSize() }
         val clipMs: Long
         val retriever = MediaMetadataRetriever()
-        retriever.setDataSource(videoPath)
-        clipMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong() ?: 0L
-        retriever.release()
-        probe.close()
+        try {
+            retriever.setDataSource(videoPath)
+            clipMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong() ?: 0L
+        } finally {
+            retriever.release()
+        }
         return GifEditorViewModel(
             repo = repo,
             fileStore = fileStore,
@@ -135,13 +136,28 @@ fun GifEditorScreen(
     onBack: () -> Unit,
 ) {
     val hostVm: GifEditorHostViewModel = hiltViewModel()
-    val vm = remember(hostVm.videoPath, hostVm.draftId) {
-        hostVm.factory.create(hostVm.videoPath, hostVm.draftId)
+    var vm by remember { mutableStateOf<GifEditorViewModel?>(null) }
+    LaunchedEffect(hostVm.videoPath, hostVm.draftId) {
+        vm = withContext(Dispatchers.IO) {
+            hostVm.factory.create(hostVm.videoPath, hostVm.draftId)
+        }
     }
-    val state by vm.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+
+    val editorVm = vm
+    if (editorVm == null) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            CircularProgressIndicator()
+        }
+        return@GifEditorScreen
+    }
+
+    val state by editorVm.state.collectAsStateWithLifecycle()
 
     // ── Navigation side-effects ──────────────────────────────────────────────
     LaunchedEffect(state.doneGifPath) {
@@ -214,7 +230,6 @@ fun GifEditorScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // ── Frame preview with square crop overlay ───────────────────────
-            val frameW = state.cropSizePx.takeIf { it > 0 } ?: 1
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -230,16 +245,16 @@ fun GifEditorScreen(
                             )
                             // Map composable offset back to source pixel crop.
                             // The entire preview represents [frameWidthPx x frameHeightPx].
-                            // (Simplified mapping: treat previewSize as the display of the frame.)
                             if (previewSize.width > 0 && previewSize.height > 0) {
-                                val scaleX = (state.cropSizePx * cropScale) / previewSize.width
-                                val scaleY = (state.cropSizePx * cropScale) / previewSize.height
-                                val newSize = (state.cropSizePx / cropScale).toInt().coerceAtLeast(1)
+                                val scaleX = state.frameWidthPx.toFloat() / previewSize.width
+                                val scaleY = state.frameHeightPx.toFloat() / previewSize.height
+                                val newSize = (state.cropSizePx / cropScale).toInt()
+                                    .coerceIn(1, min(state.frameWidthPx, state.frameHeightPx).coerceAtLeast(1))
                                 val newLeft = (state.cropLeftPx - pan.x * scaleX).toInt()
-                                    .coerceIn(0, max(0, frameW - newSize))
+                                    .coerceIn(0, max(0, state.frameWidthPx - newSize))
                                 val newTop = (state.cropTopPx - pan.y * scaleY).toInt()
-                                    .coerceIn(0, max(0, frameW - newSize))
-                                vm.setCrop(newLeft, newTop, newSize)
+                                    .coerceIn(0, max(0, state.frameHeightPx - newSize))
+                                editorVm.setCrop(newLeft, newTop, newSize)
                             }
                         }
                     },
@@ -256,7 +271,6 @@ fun GifEditorScreen(
                     if (previewSize.width > 0 && state.cropSizePx > 0) {
                         val displayFrameW = size.width
                         val displayFrameH = size.height
-                        val srcW = state.cropSizePx.toFloat()
                         val displayCropSize = min(displayFrameW, displayFrameH) * cropScale
                         val centerX = displayFrameW / 2 + cropOffset.x
                         val centerY = displayFrameH / 2 + cropOffset.y
@@ -284,7 +298,7 @@ fun GifEditorScreen(
                 Slider(
                     value = if (maxStart > 0) state.startMs.toFloat() / maxStart.toFloat() else 0f,
                     onValueChange = { fraction ->
-                        vm.moveWindow((fraction * maxStart).toLong())
+                        editorVm.moveWindow((fraction * maxStart).toLong())
                     },
                     enabled = maxStart > 0 && !state.isRendering,
                 )
@@ -325,7 +339,7 @@ fun GifEditorScreen(
                 }
             } else {
                 Button(
-                    onClick = { vm.createGif() },
+                    onClick = { editorVm.createGif() },
                     enabled = state.canCreate,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
