@@ -19,6 +19,7 @@ import com.sound2inat.storage.DetectionDao
 import com.sound2inat.storage.DraftDao
 import com.sound2inat.storage.DraftPhotoDao
 import com.sound2inat.storage.DraftRepository
+import com.sound2inat.storage.ImageImporter
 import com.sound2inat.storage.PhotoDraftDao
 import com.sound2inat.storage.PhotoDraftImageDao
 import com.sound2inat.storage.PhotoDraftRepository
@@ -183,6 +184,10 @@ object AppModule {
         RegionalStatusRepository.Annotator { name, lat, lon ->
             repo.get(name, lat, lon)
         }
+
+    @Provides @Singleton
+    fun provideImageImporter(@ApplicationContext ctx: Context): ImageImporter =
+        ImageImporter.create(ctx)
 
     @Provides @Singleton
     fun provideINatSubmitter(
