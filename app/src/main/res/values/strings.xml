@@ -25,6 +25,7 @@
     <string name="cd_delete">Delete</string>
     <string name="cd_stop">Stop</string>
     <string name="cd_take_habitat_photo">Take habitat photo</string>
+    <string name="cd_pick_habitat_photo_gallery">Choose habitat photo from gallery</string>
     <string name="cd_uploaded_to_inat">Uploaded to iNaturalist</string>
 
     <!-- Home screen -->

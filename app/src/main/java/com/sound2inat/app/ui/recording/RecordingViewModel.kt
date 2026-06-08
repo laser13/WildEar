@@ -16,11 +16,13 @@ import com.sound2inat.app.recording.RecordingSessionState
 import com.sound2inat.app.ui.FILE_PROVIDER_AUTHORITY
 import com.sound2inat.storage.DraftPhotoDao
 import com.sound2inat.storage.DraftPhotoEntity
+import com.sound2inat.storage.ImageImporter
 import com.sound2inat.storage.PhotoFileStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -28,8 +30,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.util.UUID
 import javax.inject.Inject
 
 @HiltViewModel
@@ -39,6 +44,7 @@ class RecordingViewModel(
     private val appContext: Context,
     private val photoDao: DraftPhotoDao,
     private val photoStore: PhotoFileStore,
+    private val imageImporter: ImageImporter,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
 
@@ -48,12 +54,14 @@ class RecordingViewModel(
         @ApplicationContext appContext: Context,
         photoDao: DraftPhotoDao,
         photoStore: PhotoFileStore,
+        imageImporter: ImageImporter,
     ) : this(
         controller = controller,
         launcher = launcher,
         appContext = appContext,
         photoDao = photoDao,
         photoStore = photoStore,
+        imageImporter = imageImporter,
         ioDispatcher = Dispatchers.IO,
     )
 
@@ -75,6 +83,10 @@ class RecordingViewModel(
 
     // Photos buffered during recording; flushed to DB once Draft row exists (on Done).
     private val pendingPhotos = mutableListOf<DraftPhotoEntity>()
+
+    // In-flight gallery-import jobs. flushPendingPhotos() awaits these so a Done
+    // transition can't flush before a still-copying import has been buffered.
+    private val importJobs = mutableListOf<Job>()
 
     // True once this VM instance has observed at least one Recording state, meaning
     // the controller is running a session we started. Without this guard, a stale
@@ -158,7 +170,33 @@ class RecordingViewModel(
         photoStore.newPhotoFile(draftId, photoId).delete()
     }
 
+    /**
+     * Imports gallery photos during recording. Mirrors [onPhotoTaken]: each copied
+     * file is buffered in [pendingPhotos] and flushed to `draft_photos` on Done.
+     * Launched on [viewModelScope] (main); the copy itself switches to IO inside
+     * [ImageImporter], so the [pendingPhotos] mutation stays on the main thread.
+     * The job is tracked in [importJobs] so [flushPendingPhotos] can await it.
+     */
+    fun onImagesImported(draftId: String, uris: List<Uri>) {
+        val job = viewModelScope.launch {
+            for (uri in uris) {
+                val photoId = UUID.randomUUID().toString()
+                val file = photoStore.newPhotoFile(draftId, photoId)
+                try {
+                    imageImporter.copyToFile(uri, file)
+                } catch (e: IOException) {
+                    file.delete()
+                    continue
+                }
+                onPhotoTaken(draftId, photoId, file.absolutePath)
+            }
+        }
+        importJobs.add(job)
+        job.invokeOnCompletion { importJobs.remove(job) }
+    }
+
     private suspend fun flushPendingPhotos() {
+        importJobs.toList().joinAll()
         if (pendingPhotos.isEmpty()) return
         val toInsert = pendingPhotos.toList()
         pendingPhotos.clear()

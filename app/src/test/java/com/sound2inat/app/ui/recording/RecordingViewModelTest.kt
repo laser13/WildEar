@@ -1,6 +1,7 @@
 package com.sound2inat.app.ui.recording
 
 import android.content.Context
+import android.net.Uri
 import android.os.Build
 import com.google.common.truth.Truth.assertThat
 import com.sound2inat.app.permissions.Permission
@@ -12,6 +13,7 @@ import com.sound2inat.app.recording.RecordingServiceLauncher
 import com.sound2inat.app.recording.RecordingSessionState
 import com.sound2inat.storage.DraftPhotoDao
 import com.sound2inat.storage.DraftPhotoEntity
+import com.sound2inat.storage.ImageImporter
 import com.sound2inat.storage.PhotoFileStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -31,6 +33,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.io.ByteArrayInputStream
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -62,6 +65,10 @@ class RecordingViewModelTest {
         launcher: RecordingServiceLauncher = fakeLauncher,
         photoDao: DraftPhotoDao = FakeDraftPhotoDao(),
         photoStore: PhotoFileStore = PhotoFileStore(tmp.root),
+        imageImporter: ImageImporter = ImageImporter(
+            openStream = { ByteArrayInputStream("jpeg".toByteArray()) },
+            ioDispatcher = dispatcher,
+        ),
     ): RecordingViewModel {
         val vm = RecordingViewModel(
             controller = controller,
@@ -69,6 +76,7 @@ class RecordingViewModelTest {
             appContext = fakeContext,
             photoDao = photoDao,
             photoStore = photoStore,
+            imageImporter = imageImporter,
             ioDispatcher = dispatcher,
         )
         vm.initWithPermissions(perms)
@@ -187,6 +195,34 @@ class RecordingViewModelTest {
         assertThat(photoRows).hasSize(1)
         assertThat(photoRows[0].draftId).isEqualTo("d1")
         assertThat(photoRows[0].photoPath).isEqualTo("/tmp/a.jpg")
+    }
+
+    @Test
+    fun `importing gallery photos buffers them and flushes on done`() = runTest {
+        val photoRows = mutableListOf<DraftPhotoEntity>()
+        val fakePhotoDao = FakeDraftPhotoDao(photoRows)
+        fakeController.setState(
+            RecordingSessionState.Recording(
+                draftId = "d1", recordingStartMs = 0L, elapsedMs = 1000L,
+                rms = 0f, gpsFix = null, locationTimedOut = true, warningSoftLimit = false,
+                backlogWindows = 0, detections = emptyList(), lastDetection = null,
+            ),
+        )
+        val vm = buildVm(photoDao = fakePhotoDao)
+        runCurrent()
+
+        vm.onImagesImported("d1", listOf(Uri.parse("content://x/1"), Uri.parse("content://x/2")))
+        runCurrent()
+
+        // Buffered in memory, surfaced via the recording UI state; DB not written yet.
+        assertThat((vm.state.value as RecordingUiState.Recording).habitatPhotoCount).isEqualTo(2)
+        assertThat(photoRows).isEmpty()
+
+        // Done flushes the buffered photos (after awaiting the import job).
+        fakeController.setState(RecordingSessionState.Done("d1"))
+        runCurrent()
+        assertThat(photoRows).hasSize(2)
+        assertThat(photoRows.map { it.draftId }).containsExactly("d1", "d1")
     }
 
     private fun grantedPerms() = FakePerms(

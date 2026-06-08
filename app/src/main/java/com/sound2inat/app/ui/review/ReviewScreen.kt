@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.MicNone
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
@@ -92,6 +93,7 @@ import com.sound2inat.app.ui.common.ProgressRow
 import com.sound2inat.app.ui.common.ProgressRowState
 import com.sound2inat.app.ui.common.detectionCardColor
 import com.sound2inat.app.ui.formatDurationMs
+import com.sound2inat.app.ui.photos.rememberGalleryPicker
 import com.sound2inat.app.ui.theme.iNatGreen
 import com.sound2inat.inat.INatWebLoginActivity
 import com.sound2inat.inat.SubmissionProgress
@@ -1163,6 +1165,9 @@ private fun HabitatPhotoStrip(
         pendingUri = null
         pendingPhotoPath = null
     }
+    val openGallery = rememberGalleryPicker { uris ->
+        vm.onGalleryPicked(draftId, uris)
+    }
 
     LazyRow(
         modifier = Modifier
@@ -1191,6 +1196,24 @@ private fun HabitatPhotoStrip(
                 Icon(
                     Icons.Filled.AddAPhoto,
                     contentDescription = stringResource(R.string.cd_take_habitat_photo),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(28.dp),
+                )
+            }
+        }
+        // "Choose from gallery" button
+        item {
+            Box(
+                modifier = Modifier
+                    .size(HABITAT_PHOTO_SIZE_DP.dp)
+                    .clip(RoundedCornerShape(PHOTO_CORNER_DP.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .clickable { openGallery() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Outlined.PhotoLibrary,
+                    contentDescription = stringResource(R.string.cd_pick_habitat_photo_gallery),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(28.dp),
                 )
