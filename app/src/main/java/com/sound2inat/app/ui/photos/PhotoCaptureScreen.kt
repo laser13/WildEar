@@ -14,6 +14,7 @@ import androidx.camera.video.QualitySelector
 import androidx.camera.video.Recorder
 import androidx.camera.video.VideoCapture
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
@@ -62,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -401,6 +404,24 @@ fun PhotoCaptureScreen(
                     }
                 }
 
+                if (!isRecording) {
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(bottom = 96.dp),
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.gif_capture_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        )
+                    }
+                }
+
                 Surface(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -443,15 +464,29 @@ fun PhotoCaptureScreen(
                                 contentDescription = stringResource(R.string.photos_capture_cancel),
                             )
                         }
+                        val shutterEnabled = imageCapture != null || videoBound
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier.size(72.dp),
                         ) {
-                            FilledTonalIconButton(
-                                enabled = imageCapture != null || videoBound,
+                            // Shutter must NOT be a clickable button: FilledTonalIconButton's
+                            // built-in clickable consumes the tap's "up" event, which cancels the
+                            // pointerInput gesture below (waitForUpOrCancellation returns null) so
+                            // takePhoto() never fires. A plain Box has no competing pointer handler.
+                            Box(
+                                contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .size(72.dp)
-                                    .pointerInput(imageCapture, videoCapture) {
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (shutterEnabled) {
+                                            MaterialTheme.colorScheme.secondaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                                        },
+                                    )
+                                    .pointerInput(shutterEnabled) {
+                                        if (!shutterEnabled) return@pointerInput
                                         awaitEachGesture {
                                             awaitFirstDown()
                                             var longPress = false
@@ -477,7 +512,6 @@ fun PhotoCaptureScreen(
                                             }
                                         }
                                     },
-                                onClick = {},
                             ) {
                                 androidx.compose.material3.Icon(
                                     imageVector = Icons.Filled.CameraAlt,
@@ -488,6 +522,7 @@ fun PhotoCaptureScreen(
                                             R.string.photos_capture_shutter
                                         },
                                     ),
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                 )
                             }
                             if (isRecording) {
