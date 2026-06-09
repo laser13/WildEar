@@ -10,7 +10,7 @@ import androidx.core.content.ContextCompat
 import java.io.File
 
 const val MAX_GIF_RECORD_MS = 10_000L
-const val LONG_PRESS_THRESHOLD_MS = 300L
+const val LONG_PRESS_THRESHOLD_MS = 500L
 
 enum class CaptureMode { Photo, Video }
 
