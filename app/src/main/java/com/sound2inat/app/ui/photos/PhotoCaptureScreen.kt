@@ -194,6 +194,10 @@ fun PhotoCaptureScreen(
                 mainExecutor,
             )
             onDispose {
+                videoRecorder?.stop()
+                videoRecorder = null
+                isRecording = false
+                recordRequested = false
                 cameraProvider?.unbindAll()
                 imageCapture = null
                 camera = null

@@ -64,6 +64,7 @@ import com.sound2inat.storage.PhotoObservationFileStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -122,6 +123,13 @@ class GifEditorHostViewModel @Inject constructor(
     val draftId: String = checkNotNull(savedStateHandle.get<String>("draftId")) {
         "GIF editor requires draftId nav arg"
     }
+
+    override fun onCleared() {
+        super.onCleared()
+        // Leaving the editor (Back, or after Save navigated away) — drop the temp recording.
+        // commit() already deletes it on success, so this is a no-op then.
+        runCatching { java.io.File(videoPath).delete() }
+    }
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -131,6 +139,7 @@ class GifEditorHostViewModel @Inject constructor(
 private const val PREVIEW_FRAME_COUNT = 24
 private const val PREVIEW_MAX_PX = 320
 private const val MIN_CROP_PX = 64
+private const val FRAME_DEBOUNCE_MS = 150L
 
 @Suppress("FunctionNaming", "LongMethod")
 @OptIn(ExperimentalMaterial3Api::class)
@@ -253,19 +262,26 @@ private fun ColumnScope.GifEditorContent(
     val scope = rememberCoroutineScope()
     var windowFrames by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
     DisposableEffect(videoPath, state.startMs, state.windowMs) {
+        var produced: List<Bitmap> = emptyList()
         var disposed = false
         val job = scope.launch {
-            val frames = withContext(Dispatchers.IO) { extractWindowFrames(videoPath, state.startMs, state.windowMs) }
+            delay(FRAME_DEBOUNCE_MS) // debounce: a new window cancels this before any decode
+            val frames = withContext(Dispatchers.IO) {
+                extractWindowFrames(videoPath, state.startMs, state.windowMs)
+            }
             if (disposed) {
                 frames.forEach { it.recycle() }
             } else {
-                windowFrames.forEach { it.recycle() }
+                produced = frames
                 windowFrames = frames
             }
         }
         onDispose {
             disposed = true
             job.cancel()
+            val toRecycle = produced
+            windowFrames = emptyList() // stop drawing these before recycling
+            toRecycle.forEach { it.recycle() }
         }
     }
 
@@ -390,19 +406,24 @@ private fun ColumnScope.GifEditorContent(
 }
 
 /** Decodes [PREVIEW_FRAME_COUNT] evenly-spaced upright frames across the window, at preview res. */
-private fun extractWindowFrames(videoPath: String, startMs: Long, windowMs: Long): List<Bitmap> {
+private suspend fun extractWindowFrames(videoPath: String, startMs: Long, windowMs: Long): List<Bitmap> {
     val retriever = MediaMetadataRetriever()
     return try {
         retriever.setDataSource(videoPath)
-        (0 until PREVIEW_FRAME_COUNT).mapNotNull { i ->
+        val frames = ArrayList<Bitmap>(PREVIEW_FRAME_COUNT)
+        for (i in 0 until PREVIEW_FRAME_COUNT) {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
             val timeUs = (startMs + windowMs * i / PREVIEW_FRAME_COUNT) * 1000L
             retriever.getScaledFrameAtTime(
                 timeUs,
                 MediaMetadataRetriever.OPTION_CLOSEST,
                 PREVIEW_MAX_PX,
                 PREVIEW_MAX_PX,
-            )
+            )?.let { frames.add(it) }
         }
+        frames
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
     } catch (e: RuntimeException) {
         emptyList()
     } finally {
