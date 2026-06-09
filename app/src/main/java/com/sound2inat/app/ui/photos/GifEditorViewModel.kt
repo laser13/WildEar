@@ -17,6 +17,7 @@ import java.util.UUID
 import kotlin.math.min
 
 const val INAT_MAX_PHOTO_BYTES = 20L * 1024 * 1024
+const val MIN_GIF_WINDOW_MS = 300L
 
 data class GifEditorUiState(
     val clipMs: Long = 0L,
@@ -34,8 +35,9 @@ data class GifEditorUiState(
     val doneGifPath: String? = null,
     val error: GifEditorError? = null,
 ) {
-    /** Guards the Create button: crop ready, not mid-render, not already showing a result. */
-    val canCreate: Boolean get() = cropSizePx > 0 && !isRendering && resultGifPath == null
+    /** Guards the Create button: crop ready, long enough, not mid-render, no result showing. */
+    val canCreate: Boolean
+        get() = cropSizePx > 0 && windowMs >= MIN_GIF_WINDOW_MS && !isRendering && resultGifPath == null
 }
 
 enum class GifEditorError { TOO_LARGE, ENCODE_FAILED }
@@ -133,6 +135,8 @@ class GifEditorViewModel(
     fun commit() {
         val result = pendingResult ?: return
         val photoId = pendingPhotoId ?: return
+        pendingResult = null
+        pendingPhotoId = null
         viewModelScope.launch {
             repo.addImage(
                 draftId = draftId,

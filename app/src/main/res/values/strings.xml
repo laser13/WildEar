@@ -403,4 +403,5 @@
     <string name="gif_result_retake">Retake</string>
     <string name="gif_error_too_large">GIF is over 20 MB — pick a shorter window</string>
     <string name="gif_error_encode">Couldn\'t create the GIF</string>
+    <string name="gif_editor_too_short">Clip is too short for a GIF — record a bit longer</string>
 </resources>

@@ -114,4 +114,32 @@ class GifEditorViewModelTest {
         assertThat(tempVideo.exists()).isTrue() // video kept for another attempt
         assertThat(vm.state.value.canCreate).isTrue()
     }
+
+    @Test
+    fun `create is disabled for a clip too short to make a gif`() = runTest {
+        val draftId = repo.createDraft(1L, null, null, null)
+        val tempVideo = File(tmp.root, "clip.mp4").apply { writeText("video") }
+        // clipDurationMs is fixed at 8s by buildVm; build a VM with a tiny clip instead.
+        val fakeEncode: suspend (com.sound2inat.gif.GifRequest, File) -> GifResult = { _, target ->
+            target.writeBytes("GIF89a".toByteArray())
+            GifResult(target, GifParams(12, 500), target.length())
+        }
+        val vm = GifEditorViewModel(
+            repo = repo, fileStore = fileStore, videoPath = tempVideo.absolutePath, draftId = draftId,
+            clipDurationMs = { 120L }, // 0.12s — below MIN_GIF_WINDOW_MS
+            frameWidthPx = 1000, frameHeightPx = 600, encode = fakeEncode, nowMs = { 42L },
+        )
+        assertThat(vm.state.value.canCreate).isFalse()
+    }
+
+    @Test
+    fun `commit twice still writes only one image`() = runTest {
+        val draftId = repo.createDraft(1L, null, null, null)
+        val tempVideo = File(tmp.root, "clip.mp4").apply { writeText("video") }
+        val vm = buildVm(draftId, tempVideo)
+        vm.createGif()
+        vm.commit()
+        vm.commit() // second tap must be a no-op
+        assertThat(db.photoDraftImages().listForDraft(draftId)).hasSize(1)
+    }
 }

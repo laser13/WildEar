@@ -382,6 +382,14 @@ private fun ColumnScope.GifEditorContent(
 
     Spacer(Modifier.weight(1f))
 
+    if (state.windowMs in 1 until MIN_GIF_WINDOW_MS) {
+        Text(
+            text = stringResource(R.string.gif_editor_too_short),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+
     if (state.isRendering) {
         Row(
             modifier = Modifier.fillMaxWidth(),
