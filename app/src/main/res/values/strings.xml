@@ -396,6 +396,10 @@
     <string name="gif_editor_create">Create GIF</string>
     <string name="gif_editor_window_label">%1$s–%2$s s</string>
     <string name="gif_editor_rendering">Creating GIF…</string>
+    <string name="gif_editor_drag_hint">Drag to move · pinch to zoom the square</string>
+    <string name="gif_result_caption">Your GIF</string>
+    <string name="gif_result_save">Save</string>
+    <string name="gif_result_retake">Retake</string>
     <string name="gif_error_too_large">GIF is over 20 MB — pick a shorter window</string>
     <string name="gif_error_encode">Couldn\'t create the GIF</string>
 </resources>

@@ -122,6 +122,7 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.play.services.location)
     implementation(libs.coil.compose)
+    implementation(libs.coil.gif)
     implementation(libs.osmdroid.android)
     implementation(libs.androidx.browser)
     implementation(libs.androidx.camera.core)

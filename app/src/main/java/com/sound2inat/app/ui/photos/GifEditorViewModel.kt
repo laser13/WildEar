@@ -28,11 +28,14 @@ data class GifEditorUiState(
     val frameWidthPx: Int = 0,
     val frameHeightPx: Int = 0,
     val isRendering: Boolean = false,
+    /** A rendered GIF awaiting the user's Save/Retake decision (NOT yet persisted). */
+    val resultGifPath: String? = null,
+    /** Set once the GIF is committed to the draft — the screen navigates away. */
     val doneGifPath: String? = null,
     val error: GifEditorError? = null,
 ) {
-    /** Guards the Create button: crop must be initialised and not mid-render. */
-    val canCreate: Boolean get() = cropSizePx > 0 && !isRendering
+    /** Guards the Create button: crop ready, not mid-render, not already showing a result. */
+    val canCreate: Boolean get() = cropSizePx > 0 && !isRendering && resultGifPath == null
 }
 
 enum class GifEditorError { TOO_LARGE, ENCODE_FAILED }
@@ -51,10 +54,14 @@ class GifEditorViewModel(
     private val _state: MutableStateFlow<GifEditorUiState>
     val state: StateFlow<GifEditorUiState> get() = _state.asStateFlow()
 
+    // The rendered-but-not-yet-saved GIF, held until the user taps Save or Retake.
+    private var pendingPhotoId: String? = null
+    private var pendingResult: GifResult? = null
+
     init {
         val clip = clipDurationMs()
         // Default crop = the largest centred square that fits the upright frame. This guarantees
-        // cropSizePx > 0 so createGif() never divides by zero even if the user never touches the crop.
+        // cropSizePx > 0 so rendering never divides by zero even if the user never touches the crop.
         val side = min(frameWidthPx, frameHeightPx).coerceAtLeast(1)
         _state = MutableStateFlow(
             GifEditorUiState(
@@ -78,6 +85,7 @@ class GifEditorViewModel(
         _state.value = _state.value.copy(cropLeftPx = left, cropTopPx = top, cropSizePx = size)
     }
 
+    /** Renders the GIF to a file and shows it for review. Does NOT persist yet — see [commit]. */
     fun createGif() {
         val current = _state.value
         if (current.isRendering || !current.canCreate) return
@@ -96,17 +104,9 @@ class GifEditorViewModel(
             )
             try {
                 val result = encode(req, target)
-                repo.addImage(
-                    draftId = draftId,
-                    photoId = photoId,
-                    imageFile = result.file,
-                    takenAtUtcMs = nowMs(),
-                    width = result.params.sizePx,
-                    height = result.params.sizePx,
-                    mimeType = "image/gif",
-                )
-                File(videoPath).delete()
-                _state.value = _state.value.copy(isRendering = false, doneGifPath = result.file.absolutePath)
+                pendingPhotoId = photoId
+                pendingResult = result
+                _state.value = _state.value.copy(isRendering = false, resultGifPath = result.file.absolutePath)
             } catch (e: CancellationException) {
                 target.delete()
                 throw e // never swallow cancellation
@@ -117,6 +117,34 @@ class GifEditorViewModel(
                 target.delete()
                 _state.value = _state.value.copy(isRendering = false, error = GifEditorError.ENCODE_FAILED)
             }
+        }
+    }
+
+    /** Discards the rendered GIF and returns to editing. */
+    fun retake() {
+        val path = _state.value.resultGifPath ?: return
+        File(path).delete()
+        pendingPhotoId = null
+        pendingResult = null
+        _state.value = _state.value.copy(resultGifPath = null, error = null)
+    }
+
+    /** Persists the reviewed GIF into the draft and signals the screen to navigate away. */
+    fun commit() {
+        val result = pendingResult ?: return
+        val photoId = pendingPhotoId ?: return
+        viewModelScope.launch {
+            repo.addImage(
+                draftId = draftId,
+                photoId = photoId,
+                imageFile = result.file,
+                takenAtUtcMs = nowMs(),
+                width = result.params.sizePx,
+                height = result.params.sizePx,
+                mimeType = "image/gif",
+            )
+            File(videoPath).delete()
+            _state.value = _state.value.copy(doneGifPath = result.file.absolutePath)
         }
     }
 }
