@@ -397,6 +397,7 @@
     <string name="gif_editor_window_label">%1$s–%2$s s</string>
     <string name="gif_editor_rendering">Creating GIF…</string>
     <string name="gif_editor_drag_hint">Drag to move · pinch to zoom the square</string>
+    <string name="gif_editor_whole_clip">The whole clip fits in the GIF</string>
     <string name="gif_result_caption">Your GIF</string>
     <string name="gif_result_save">Save</string>
     <string name="gif_result_retake">Retake</string>

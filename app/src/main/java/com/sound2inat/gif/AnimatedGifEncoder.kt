@@ -208,19 +208,22 @@ class AnimatedGifEncoder {
         for (i in rawPixels.indices) {
             val argb = rawPixels[i]
             val a = (argb shr 24) and 0xff
-            // composite over black: scale RGB by alpha/255 so transparent areas become black
+            // NeuQuant expects BGR byte order (learn() reads b,g,r from p[0],p[1],p[2]); the
+            // palette is swapped back to RGB in analyzePixels. Writing RGB here swaps red<->blue
+            // and destabilises per-frame quantization ("dancing" colours). Write B, G, R.
+            // composite over black: scale RGB by alpha/255 so transparent areas become black.
             if (a == 0xff || a == 0) {
                 val rgb = if (a == 0) 0 else argb
-                out[bytePos++] = ((rgb shr 16) and 0xff).toByte()
-                out[bytePos++] = ((rgb shr 8) and 0xff).toByte()
-                out[bytePos++] = (rgb and 0xff).toByte()
+                out[bytePos++] = (rgb and 0xff).toByte() // B
+                out[bytePos++] = ((rgb shr 8) and 0xff).toByte() // G
+                out[bytePos++] = ((rgb shr 16) and 0xff).toByte() // R
             } else {
                 val r = ((argb shr 16) and 0xff) * a / 0xff
                 val g = ((argb shr 8) and 0xff) * a / 0xff
                 val b = (argb and 0xff) * a / 0xff
-                out[bytePos++] = r.toByte()
-                out[bytePos++] = g.toByte()
-                out[bytePos++] = b.toByte()
+                out[bytePos++] = b.toByte() // B
+                out[bytePos++] = g.toByte() // G
+                out[bytePos++] = r.toByte() // R
             }
         }
         pixels = out

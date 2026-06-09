@@ -348,11 +348,20 @@ private fun ColumnScope.GifEditorContent(
             ),
             style = MaterialTheme.typography.bodySmall,
         )
-        Slider(
-            value = if (maxStart > 0) state.startMs.toFloat() / maxStart.toFloat() else 0f,
-            onValueChange = { fraction -> vm.moveWindow((fraction * maxStart).toLong()) },
-            enabled = maxStart > 0 && !state.isRendering,
-        )
+        if (maxStart > 0) {
+            // Only meaningful when the clip is longer than the GIF window.
+            Slider(
+                value = state.startMs.toFloat() / maxStart.toFloat(),
+                onValueChange = { fraction -> vm.moveWindow((fraction * maxStart).toLong()) },
+                enabled = !state.isRendering,
+            )
+        } else {
+            Text(
+                text = stringResource(R.string.gif_editor_whole_clip),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 
     Spacer(Modifier.weight(1f))
