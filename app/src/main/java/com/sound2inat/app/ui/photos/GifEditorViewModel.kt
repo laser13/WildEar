@@ -59,6 +59,7 @@ class GifEditorViewModel(
     // The rendered-but-not-yet-saved GIF, held until the user taps Save or Retake.
     private var pendingPhotoId: String? = null
     private var pendingResult: GifResult? = null
+    private var isCommitting = false
 
     init {
         val clip = clipDurationMs()
@@ -133,22 +134,32 @@ class GifEditorViewModel(
 
     /** Persists the reviewed GIF into the draft and signals the screen to navigate away. */
     fun commit() {
+        if (isCommitting) return
         val result = pendingResult ?: return
         val photoId = pendingPhotoId ?: return
-        pendingResult = null
-        pendingPhotoId = null
+        isCommitting = true
         viewModelScope.launch {
-            repo.addImage(
-                draftId = draftId,
-                photoId = photoId,
-                imageFile = result.file,
-                takenAtUtcMs = nowMs(),
-                width = result.params.sizePx,
-                height = result.params.sizePx,
-                mimeType = "image/gif",
-            )
-            File(videoPath).delete()
-            _state.value = _state.value.copy(doneGifPath = result.file.absolutePath)
+            try {
+                repo.addImage(
+                    draftId = draftId,
+                    photoId = photoId,
+                    imageFile = result.file,
+                    takenAtUtcMs = nowMs(),
+                    width = result.params.sizePx,
+                    height = result.params.sizePx,
+                    mimeType = "image/gif",
+                )
+                File(videoPath).delete()
+                pendingResult = null
+                pendingPhotoId = null
+                _state.value = _state.value.copy(doneGifPath = result.file.absolutePath)
+            } catch (e: CancellationException) {
+                isCommitting = false
+                throw e
+            } catch (e: Exception) {
+                isCommitting = false
+                _state.value = _state.value.copy(error = GifEditorError.ENCODE_FAILED)
+            }
         }
     }
 }

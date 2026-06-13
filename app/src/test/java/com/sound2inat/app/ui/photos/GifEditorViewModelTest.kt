@@ -133,6 +133,49 @@ class GifEditorViewModelTest {
     }
 
     @Test
+    fun `commit failure keeps result so user can retry`() = runTest {
+        val tempVideo = File(tmp.root, "clip.mp4").apply { writeText("video") }
+        // draftId does NOT exist in the DB → addImage throws "photo draft ... missing"
+        val vm = buildVm(draftId = "missing-draft", tempVideo = tempVideo)
+        vm.createGif()
+
+        // Rendered and awaiting review
+        assertThat(vm.state.value.resultGifPath).isNotNull()
+
+        vm.commit()
+
+        // addImage threw → result still available for retry, error surfaced, not done yet
+        assertThat(vm.state.value.resultGifPath).isNotNull()
+        assertThat(vm.state.value.doneGifPath).isNull()
+        assertThat(vm.state.value.error).isEqualTo(GifEditorError.ENCODE_FAILED)
+
+        // Now create the draft so the second commit can succeed
+        val draftId = repo.createDraft(1L, null, null, null)
+        // We need a VM that targets the real draft — build one using the same pending file
+        val renderedPath = vm.state.value.resultGifPath!!
+        val vm2 = GifEditorViewModel(
+            repo = repo,
+            fileStore = fileStore,
+            videoPath = tempVideo.absolutePath,
+            draftId = draftId,
+            clipDurationMs = { 8_000L },
+            frameWidthPx = 1000,
+            frameHeightPx = 600,
+            encode = { _, target ->
+                // Reuse the already-rendered file by copying it to the new target
+                File(renderedPath).copyTo(target, overwrite = true)
+                com.sound2inat.gif.GifResult(target, com.sound2inat.gif.GifParams(12, 500), target.length())
+            },
+            nowMs = { 42L },
+        )
+        vm2.createGif()
+        vm2.commit()
+
+        assertThat(vm2.state.value.doneGifPath).isNotNull()
+        assertThat(db.photoDraftImages().listForDraft(draftId)).hasSize(1)
+    }
+
+    @Test
     fun `commit twice still writes only one image`() = runTest {
         val draftId = repo.createDraft(1L, null, null, null)
         val tempVideo = File(tmp.root, "clip.mp4").apply { writeText("video") }

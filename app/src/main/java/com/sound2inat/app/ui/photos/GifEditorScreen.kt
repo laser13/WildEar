@@ -416,9 +416,9 @@ private fun ColumnScope.GifEditorContent(
 /** Decodes [PREVIEW_FRAME_COUNT] evenly-spaced upright frames across the window, at preview res. */
 private suspend fun extractWindowFrames(videoPath: String, startMs: Long, windowMs: Long): List<Bitmap> {
     val retriever = MediaMetadataRetriever()
-    return try {
+    val frames = ArrayList<Bitmap>(PREVIEW_FRAME_COUNT)
+    try {
         retriever.setDataSource(videoPath)
-        val frames = ArrayList<Bitmap>(PREVIEW_FRAME_COUNT)
         for (i in 0 until PREVIEW_FRAME_COUNT) {
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             val timeUs = (startMs + windowMs * i / PREVIEW_FRAME_COUNT) * 1000L
@@ -429,11 +429,13 @@ private suspend fun extractWindowFrames(videoPath: String, startMs: Long, window
                 PREVIEW_MAX_PX,
             )?.let { frames.add(it) }
         }
-        frames
+        return frames
     } catch (e: kotlinx.coroutines.CancellationException) {
+        frames.forEach { it.recycle() } // освободить частично декодированные кадры
         throw e
     } catch (e: RuntimeException) {
-        emptyList()
+        frames.forEach { it.recycle() }
+        return emptyList()
     } finally {
         retriever.release()
     }
