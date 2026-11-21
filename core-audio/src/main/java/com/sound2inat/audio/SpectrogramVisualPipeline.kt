@@ -53,29 +53,12 @@ object SpectrogramVisualPipeline {
         return ((dbAboveFloor - gateDb).coerceIn(0f, safeRange) / safeRange).pow(safeGamma)
     }
 
-    fun smoothedRingValue(
-        ring: SpectrogramRingBuffer,
-        x: Int,
-        y: Int,
-        timeRadius: Int,
-        frequencyRadius: Int,
-    ): Float {
-        if (ring.size == 0) return 0f
-        val xStart = (x - timeRadius).coerceAtLeast(0)
-        val xEnd = (x + timeRadius).coerceAtMost(ring.size - 1)
-        val yStart = (y - frequencyRadius).coerceAtLeast(0)
-        val yEnd = (y + frequencyRadius).coerceAtMost(ring.bins - 1)
-        var sum = 0f
-        var count = 0
-        for (xx in xStart..xEnd) {
-            val column = ring.column(xx)
-            for (yy in yStart..yEnd) {
-                sum += column[yy]
-                count++
-            }
-        }
-        return if (count == 0) 0f else sum / count
-    }
+    /** Merlin-style absolute ink: [floorDb] → 0, 0 dB → 1, linear in between. */
+    fun absoluteInk(db: Float, floorDb: Float): Float = ((db - floorDb) / -floorDb).coerceIn(0f, 1f)
+
+    /** Number of linear FFT bins covering 0..[maxFrequencyHz]. */
+    fun binCountUpTo(maxFrequencyHz: Int, fftSize: Int, sampleRateHz: Int): Int =
+        (maxFrequencyHz.toLong() * fftSize / sampleRateHz + 1).toInt().coerceAtMost(fftSize / 2 + 1)
 
     private fun frequencyToBin(frequencyHz: Int, nyquistBins: Int, sampleRateHz: Int): Int =
         (frequencyHz.toLong() * (nyquistBins - 1) * 2 / sampleRateHz)

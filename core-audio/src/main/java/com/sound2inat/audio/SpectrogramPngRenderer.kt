@@ -1,7 +1,7 @@
 package com.sound2inat.audio
 
 /**
- * Batch-mode renderer that mirrors [com.sound2inat.app.ui.recording.LiveSpectrogramView]:
+ * Batch-mode renderer for the review screen and iNaturalist uploads:
  * STFT → per-column whiten → log-binned to a fixed 256-row mel-ish axis (500 Hz – 10 kHz)
  * → `displayValue` curve with the LiveBird profile, modulated by the user's contrast
  * delta → palette LUT. The result is a single full-recording display plane plus a

@@ -8,7 +8,11 @@ import kotlin.math.sqrt
 /**
  * Streaming STFT. Buffers incoming samples; emits one Hann-windowed dB column
  * per [hopSize] samples consumed. Each column has [fftSize] / 2 + 1 non-redundant
- * bins, in dB clamped to [[DB_FLOOR], 0].
+ * bins, in dB clamped to [[dbFloor], 0].
+ *
+ * With [amplitudeScale] the magnitude is normalised by twice the window sum, so
+ * a sine of amplitude A reads 20·log10(A) dB (Merlin's UI spectrogram scale).
+ * Otherwise it is divided by [fftSize], which reads about 12 dB lower.
  *
  * NOT thread-safe — one instance per audio stream.
  */
@@ -16,6 +20,8 @@ class Spectrogram(
     val fftSize: Int = 2048,
     val hopSize: Int = 512,
     val sampleRateHz: Int = 48_000,
+    private val dbFloor: Float = DB_FLOOR,
+    amplitudeScale: Boolean = false,
 ) {
     init {
         require(fftSize > 0 && (fftSize and (fftSize - 1)) == 0) { "fftSize must be power of 2" }
@@ -26,6 +32,7 @@ class Spectrogram(
         // Hann window
         (0.5 - 0.5 * cos(2.0 * PI * i / (fftSize - 1))).toFloat()
     }
+    private val norm = if (amplitudeScale) 2f / window.sum() else 1f / fftSize
     private val buffer = FloatArray(fftSize)
     private var filled = 0
 
@@ -55,17 +62,12 @@ class Spectrogram(
         for (i in 0 until fftSize) scratch[2 * i] = buffer[i] * window[i]
         Fft.inPlace(scratch, fftSize, inverse = false)
         val out = FloatArray(fftSize / 2 + 1)
-        // Normalise so a unit-amplitude sinusoid yields ~ -6 dB peak (after the
-        // Hann window halves energy). Without this every non-trivial signal
-        // saturates at the 0 dB ceiling and `maxByOrNull` returns the first of
-        // many equal bins instead of the spectral peak.
-        val norm = 1f / fftSize
         for (i in out.indices) {
             val re = scratch[2 * i]
             val im = scratch[2 * i + 1]
             val mag = sqrt((re * re + im * im).toDouble()).toFloat() * norm
             val db = 20f * (ln(mag + 1e-10f) / LN10).toFloat()
-            out[i] = db.coerceIn(DB_FLOOR, 0f)
+            out[i] = db.coerceIn(dbFloor, 0f)
         }
         return out
     }
