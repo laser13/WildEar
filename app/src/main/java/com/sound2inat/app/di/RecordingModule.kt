@@ -38,6 +38,7 @@ object RecordingModule {
         drafts = drafts,
         engineFactory = engineFactory,
         minConfidence = settings.minConfidenceDisplay,
+        minWindows = settings.minWindows,
         regionFilter = regionFilter,
         regionFilterEnabled = settings.regionalFilterEnabled,
         regionRadiusKm = settings.regionRadiusKm,

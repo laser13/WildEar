@@ -1,50 +1,68 @@
 package com.sound2inat.inference
 
+/**
+ * Aggregates per-window predictions into per-species detections. Windows below
+ * [minConfidence] are dropped; a species is reported once it has [minWindows]
+ * windows. The streaming path ([addWindow] / [snapshot]) and the batch path
+ * ([aggregate]) agree regardless of window order.
+ */
 class DetectionAggregator(
     private val minConfidence: Float = 0.10f,
     private val minWindows: Int = 1,
 ) {
     private val lock = Any()
 
+    // Last built snapshot; null when a reported species changed since.
+    private var cachedSnapshot: List<AggregatedDetection>? = null
+
     // Per-taxon running accumulators for the streaming path (addWindow / snapshot).
     private val accumulators = LinkedHashMap<String, Accumulator>()
 
     /**
-     * O(log n) streaming update: appends [pred] to the per-taxon accumulator
-     * and returns the current sorted snapshot. n = windows accumulated so far
-     * for this taxon (log factor is the insertion into the sorted fragment-range list).
-     * The prior O(n) cost came from calling [aggregate] on the full window list
-     * for every incoming prediction — up to O(n²) over a full recording.
+     * Streaming update: appends [pred] to its per-taxon accumulator and returns
+     * the current sorted snapshot.
+     *
+     * The snapshot is rebuilt only when the window belongs to a reported
+     * species. A rejected window, or one for a species that is not confirmed
+     * yet, returns the **same list instance** as the previous call, so callers
+     * can skip their own work with a reference check. BirdNET emits dozens of
+     * low-confidence predictions per window; this keeps them cheap.
      */
     fun addWindow(pred: WindowPrediction): List<AggregatedDetection> = synchronized(lock) {
         if (pred.confidence >= minConfidence && isLivingTaxon(pred.taxonScientificName)) {
-            accumulators.getOrPut(pred.taxonScientificName) { Accumulator(pred.taxonScientificName) }
-                .add(pred)
+            val acc = accumulators.getOrPut(pred.taxonScientificName) { Accumulator(pred.taxonScientificName) }
+            acc.add(pred)
+            if (acc.windowCount >= minWindows) cachedSnapshot = null
         }
-        buildSnapshot()
+        currentSnapshot()
     }
 
     /** Returns the current aggregated state without adding a new window. */
-    fun snapshot(): List<AggregatedDetection> = synchronized(lock) { buildSnapshot() }
+    fun snapshot(): List<AggregatedDetection> = synchronized(lock) { currentSnapshot() }
 
     /** Drops accumulated windows (e.g. between recordings). */
-    fun reset() = synchronized(lock) { accumulators.clear() }
+    fun reset() = synchronized(lock) {
+        accumulators.clear()
+        cachedSnapshot = null
+    }
 
-    private fun buildSnapshot(): List<AggregatedDetection> =
-        accumulators.values
+    private fun currentSnapshot(): List<AggregatedDetection> =
+        cachedSnapshot ?: accumulators.values
             .filter { it.windowCount >= minWindows }
             .map { it.toDetection() }
             .sortedByDescending { it.maxConfidence }
+            .also { cachedSnapshot = it }
 
     /**
-     * Stateless batch aggregation — unchanged from original. Used by the offline
-     * inference path ([InferenceRunner]) and existing tests.
+     * Stateless batch aggregation with the same rule as the streaming path.
+     * Used by the offline inference path ([InferenceRunner]).
      */
     fun aggregate(preds: List<WindowPrediction>): List<AggregatedDetection> =
         preds
             .filter { it.confidence >= minConfidence }
             .filter { isLivingTaxon(it.taxonScientificName) }
             .groupBy { it.taxonScientificName }
+            .filter { (_, items) -> items.size >= minWindows }
             .map { (taxon, items) ->
                 val groupedBySource = items.filter { it.source.isNotEmpty() }.groupBy { it.source }
                 val bySource = groupedBySource.mapValues { (_, src) -> src.maxOf { it.confidence } }
@@ -69,7 +87,6 @@ class DetectionAggregator(
                     aggregatedConfidence = items.map { it.confidence }.average().toFloat(),
                 )
             }
-            .filter { it.detectedWindows >= minWindows }
             .sortedByDescending { it.maxConfidence }
 
     /**
@@ -90,7 +107,7 @@ class DetectionAggregator(
 
     /**
      * Per-taxon running state for the incremental streaming path.
-     * Mirrors the computation in [aggregate] exactly so that [buildSnapshot]
+     * Mirrors the computation in [aggregate] exactly so that [currentSnapshot]
      * and [aggregate] produce identical [AggregatedDetection] values.
      *
      * [confSum] uses Double to match [List.average]'s internal accumulation,

@@ -1,6 +1,8 @@
 package com.sound2inat.app.recording
 
 import com.google.common.truth.Truth.assertThat
+import com.sound2inat.inat.RegionFilter
+import com.sound2inat.inat.RegionLookup
 import com.sound2inat.inference.BioacousticModel
 import com.sound2inat.inference.LiveInferenceEngine
 import com.sound2inat.inference.LiveInferenceEngineFactory
@@ -19,6 +21,7 @@ import com.sound2inat.storage.WavFileStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +31,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
@@ -60,6 +64,8 @@ class RecordingControllerTest {
         engineFactory: LiveInferenceEngineFactory? = null,
         nowMs: () -> Long = { 0L },
         applicationScope: CoroutineScope = CoroutineScope(SupervisorJob() + dispatcher),
+        minWindows: Int = 1,
+        regionFilter: RegionFilter? = null,
     ): DefaultRecordingController = DefaultRecordingController(
         applicationScope = applicationScope,
         recorder = recorder,
@@ -68,6 +74,9 @@ class RecordingControllerTest {
         drafts = drafts,
         engineFactory = engineFactory,
         minConfidence = flowOf(0.25f),
+        minWindows = flowOf(minWindows),
+        regionFilter = regionFilter,
+        regionFilterEnabled = flowOf(regionFilter != null),
         nowMs = nowMs,
         ioDispatcher = dispatcher,
     )
@@ -144,6 +153,59 @@ class RecordingControllerTest {
     }
 
     @Test
+    fun `species appears in live detections only after minWindows strong windows`() = runTest(dispatcher) {
+        val engine = FakeLiveEngine()
+        val ctrl = build(engineFactory = LiveInferenceEngineFactory { engine }, minWindows = 2)
+        ctrl.start()
+        runCurrent()
+        engine.emit(WindowPrediction(0L, 3000L, "Turdus merula", "Blackbird", 0.8f, "birdnet_v2_4"))
+        runCurrent()
+        assertThat((ctrl.state.value as RecordingSessionState.Recording).detections).isEmpty()
+        engine.emit(WindowPrediction(1500L, 4500L, "Turdus merula", "Blackbird", 0.7f, "birdnet_v2_4"))
+        runCurrent()
+        val d = (ctrl.state.value as RecordingSessionState.Recording).detections.single()
+        assertThat(d.scientificName).isEqualTo("Turdus merula")
+        assertThat(d.count).isEqualTo(2)
+        ctrl.cancel()
+        runCurrent()
+    }
+
+    @Test
+    fun `species shown before the GPS fix gets its regional status once the fix arrives`() = runTest(dispatcher) {
+        val engine = FakeLiveEngine()
+        val lookup = object : RegionLookup {
+            override suspend fun getPlaceIds(lat: Double, lon: Double) = listOf(1L)
+            override suspend fun checkInPlaces(scientificName: String, placeIds: List<Long>) = false
+            override suspend fun checkNear(scientificName: String, lat: Double, lon: Double, radiusKm: Int) = false
+        }
+        val ctrl = build(
+            location = DelayedLocation(8_000L, Fix(34.7, 33.04, 5f, 1L)),
+            engineFactory = LiveInferenceEngineFactory { engine },
+            regionFilter = RegionFilter(lookup, nowMs = { 0L }),
+        )
+        ctrl.start()
+        runCurrent()
+        // The tick loop never ends on its own: cancel even when an assertion
+        // fails, or runTest spins on the shared scheduler forever.
+        try {
+            engine.emit(WindowPrediction(0L, 3000L, "Turdus merula", "Blackbird", 0.8f, "birdnet_v2_4"))
+            runCurrent()
+            assertThat(liveDetections(ctrl).single().regionalStatus).isNull()
+            advanceTimeBy(8_001L)
+            // A prediction that changes nothing visible must still pick the fix up.
+            engine.emit(WindowPrediction(9000L, 12000L, "Parus major", "Great Tit", 0.02f, "birdnet_v2_4"))
+            runCurrent()
+            assertThat(liveDetections(ctrl).single().regionalStatus).isNotNull()
+        } finally {
+            ctrl.cancel()
+            runCurrent()
+        }
+    }
+
+    private fun liveDetections(ctrl: DefaultRecordingController) =
+        (ctrl.state.value as RecordingSessionState.Recording).detections
+
+    @Test
     fun `lastDetection is the newest card by lastSeenMs`() = runTest(dispatcher) {
         val engine = FakeLiveEngine()
         val ctrl = build(engineFactory = LiveInferenceEngineFactory { engine })
@@ -194,6 +256,13 @@ private class FakeRecorder : Recorder {
 
 private class FakeLocation(private val out: Fix?) : LocationProvider {
     override suspend fun getCurrent(timeoutMs: Long): Fix? = out
+}
+
+private class DelayedLocation(private val delayMs: Long, private val out: Fix) : LocationProvider {
+    override suspend fun getCurrent(timeoutMs: Long): Fix {
+        delay(delayMs)
+        return out
+    }
 }
 
 private object StubBioModel : BioacousticModel {
