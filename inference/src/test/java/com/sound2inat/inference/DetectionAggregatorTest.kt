@@ -191,6 +191,45 @@ class DetectionAggregatorTest {
         assertThat(out.lastSeenBySource).isEmpty()
     }
 
+    @Test
+    fun `streaming hides a species until it has minWindows windows`() {
+        val a = DetectionAggregator(minConfidence = 0.5f, minWindows = 2)
+        assertThat(a.addWindow(wp(0, 3_000, "Parus major", 0.8f))).isEmpty()
+        assertThat(a.addWindow(wp(1_500, 4_500, "Parus major", 0.3f))).isEmpty() // below threshold
+        assertThat(a.addWindow(wp(3_000, 6_000, "Parus major", 0.6f)).single().detectedWindows).isEqualTo(2)
+    }
+
+    @Test
+    fun `incremental equals batch for shuffled windows`() {
+        val preds = listOf(
+            wp(3_000, 6_000, "Parus major", 0.6f),
+            wp(0, 3_000, "Parus major", 0.3f),
+            wp(1_500, 4_500, "Sylvia atricapilla", 0.9f),
+            wp(1_500, 4_500, "Parus major", 0.8f),
+            wp(4_500, 7_500, "Sylvia atricapilla", 0.25f),
+        )
+        val batch = DetectionAggregator(0.5f, 2).aggregate(preds)
+        val inc = DetectionAggregator(0.5f, 2)
+        var snap = emptyList<AggregatedDetection>()
+        for (p in preds) snap = inc.addWindow(p)
+        assertThat(snap).containsExactlyElementsIn(batch).inOrder()
+        assertThat(snap.map { it.taxonScientificName }).containsExactly("Parus major")
+    }
+
+    @Test
+    fun `addWindow returns the same snapshot instance when nothing visible changed`() {
+        val a = DetectionAggregator(minConfidence = 0.5f, minWindows = 2)
+        a.addWindow(wp(0, 3_000, "Parus major", 0.8f))
+        val shown = a.addWindow(wp(1_500, 4_500, "Parus major", 0.7f))
+        assertThat(shown).hasSize(1)
+        // below threshold, noise label, and a window of an unconfirmed species
+        assertThat(a.addWindow(wp(3_000, 6_000, "Parus major", 0.05f))).isSameInstanceAs(shown)
+        assertThat(a.addWindow(wp(3_000, 6_000, "Fireworks", 0.9f))).isSameInstanceAs(shown)
+        assertThat(a.addWindow(wp(3_000, 6_000, "Sylvia atricapilla", 0.9f))).isSameInstanceAs(shown)
+        // a window of a confirmed species rebuilds
+        assertThat(a.addWindow(wp(3_000, 6_000, "Parus major", 0.6f)).single().detectedWindows).isEqualTo(3)
+    }
+
     private fun wp(s: Long, e: Long, t: String, c: Float) =
         WindowPrediction(s, e, t, t, c)
 }

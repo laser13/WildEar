@@ -79,6 +79,7 @@ class DefaultRecordingController(
     private val drafts: DraftRepository,
     private val engineFactory: LiveInferenceEngineFactory? = null,
     private val minConfidence: Flow<Float> = flowOf(DEFAULT_MIN_CONFIDENCE),
+    private val minWindows: Flow<Int> = flowOf(1),
     private val regionFilter: RegionFilter? = null,
     private val regionFilterEnabled: Flow<Boolean> = flowOf(false),
     private val regionRadiusKm: Flow<Int> = flowOf(DEFAULT_REGION_RADIUS_KM),
@@ -176,7 +177,8 @@ class DefaultRecordingController(
     private suspend fun startLiveInference() {
         val factory = engineFactory ?: return
         val threshold = runCatching { minConfidence.first() }.getOrDefault(DEFAULT_MIN_CONFIDENCE)
-        val aggregator = DetectionAggregator(minConfidence = threshold)
+        val windows = runCatching { minWindows.first() }.getOrDefault(1)
+        val aggregator = DetectionAggregator(minConfidence = threshold, minWindows = windows)
         val engine = factory.create(recorder.sampleRate) ?: return
         activeEngine = engine
         activeAggregator = aggregator
@@ -185,8 +187,17 @@ class DefaultRecordingController(
             recorder.audioBlocks.collect { engine.feed(it) }
         }
         predictionsJob = scope.launch {
+            var lastSnap: List<AggregatedDetection>? = null
+            var lastFix: Fix? = null
             engine.predictions.collect { pred ->
                 val snap = aggregator.addWindow(pred)
+                // Same instance = no reported species changed (see addWindow);
+                // BirdNET emits dozens of such predictions per window. A GPS
+                // fix that arrived since still has to reach the regional check.
+                val curFix = fix
+                if (snap === lastSnap && curFix === lastFix) return@collect
+                lastSnap = snap
+                lastFix = curFix
                 // When filter+GPS are active, hide new (unannotated) species until
                 // their regional status is resolved. This prevents the brief
                 // "Possible matches → Unlikely" flicker on first detection.
