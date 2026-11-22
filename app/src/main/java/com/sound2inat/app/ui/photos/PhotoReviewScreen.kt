@@ -210,6 +210,7 @@ fun PhotoReviewScreen(
     selectedImage?.let { image ->
         PhotoImageDialog(
             image = image,
+            cropEnabled = image.mimeType != "image/gif",
             onClose = { selectedImage = null },
             onCrop = { request ->
                 scope.launch {
@@ -710,6 +711,7 @@ private fun AddPhotoThumbnail(onClick: () -> Unit) {
 @Composable
 private fun PhotoImageDialog(
     image: com.sound2inat.storage.PhotoDraftImageEntity,
+    cropEnabled: Boolean = true,
     onClose: () -> Unit,
     onCrop: (PhotoCropRequest) -> Unit,
     onDelete: () -> Unit,
@@ -859,27 +861,29 @@ private fun PhotoImageDialog(
                     )
                 }
 
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    PhotoCropMode.entries.forEachIndexed { index, mode ->
-                        SegmentedButton(
-                            selected = cropMode == mode,
-                            onClick = { cropMode = mode },
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = index,
-                                count = PhotoCropMode.entries.size,
-                            ),
-                            label = {
-                                Text(
-                                    stringResource(
-                                        if (mode == PhotoCropMode.Original) {
-                                            R.string.photo_crop_mode_original
-                                        } else {
-                                            R.string.photo_crop_mode_square
-                                        },
-                                    ),
-                                )
-                            },
-                        )
+                if (cropEnabled) {
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        PhotoCropMode.entries.forEachIndexed { index, mode ->
+                            SegmentedButton(
+                                selected = cropMode == mode,
+                                onClick = { cropMode = mode },
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = index,
+                                    count = PhotoCropMode.entries.size,
+                                ),
+                                label = {
+                                    Text(
+                                        stringResource(
+                                            if (mode == PhotoCropMode.Original) {
+                                                R.string.photo_crop_mode_original
+                                            } else {
+                                                R.string.photo_crop_mode_square
+                                            },
+                                        ),
+                                    )
+                                },
+                            )
+                        }
                     }
                 }
 
@@ -997,28 +1001,30 @@ private fun PhotoImageDialog(
                         label = stringResource(R.string.photos_review_rotate_right),
                         onClick = { rotateCrop(90) },
                     )
-                    PhotoActionTile(
-                        icon = Icons.Outlined.Crop,
-                        label = if (cropMode == PhotoCropMode.Original) {
-                            stringResource(R.string.photo_crop_apply_original)
-                        } else {
-                            stringResource(R.string.photo_crop_apply_square)
-                        },
-                        onClick = {
-                            val request = PhotoCropRequest(
-                                frameSizePx = frameWidthPx(),
-                                frameHeightPx = frameHeightPx(),
-                                viewportWidthPx = viewportWidthPx(),
-                                viewportHeightPx = viewportHeightPx(),
-                                scale = cropScale,
-                                offsetX = cropOffset.x,
-                                offsetY = cropOffset.y,
-                                rotationDegrees = cropRotationDegrees,
-                                cropMode = cropMode,
-                            )
-                            onCrop(request)
-                        },
-                    )
+                    if (cropEnabled) {
+                        PhotoActionTile(
+                            icon = Icons.Outlined.Crop,
+                            label = if (cropMode == PhotoCropMode.Original) {
+                                stringResource(R.string.photo_crop_apply_original)
+                            } else {
+                                stringResource(R.string.photo_crop_apply_square)
+                            },
+                            onClick = {
+                                val request = PhotoCropRequest(
+                                    frameSizePx = frameWidthPx(),
+                                    frameHeightPx = frameHeightPx(),
+                                    viewportWidthPx = viewportWidthPx(),
+                                    viewportHeightPx = viewportHeightPx(),
+                                    scale = cropScale,
+                                    offsetX = cropOffset.x,
+                                    offsetY = cropOffset.y,
+                                    rotationDegrees = cropRotationDegrees,
+                                    cropMode = cropMode,
+                                )
+                                onCrop(request)
+                            },
+                        )
+                    }
                     PhotoActionTile(
                         icon = Icons.Outlined.Delete,
                         label = stringResource(R.string.photos_review_delete),

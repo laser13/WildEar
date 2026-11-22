@@ -194,12 +194,23 @@ fun PhotoCaptureScreen(
                 mainExecutor,
             )
             onDispose {
+                // NOTE: this effect is keyed on captureMode, so it re-runs on every Photo<->Video
+                // switch. Do NOT touch recording state here — a long press sets captureMode=Video
+                // and recordRequested=true, and resetting recordRequested here would cancel the
+                // pending recording before it starts. Recording teardown on screen-leave is handled
+                // by the separate Unit-keyed effect below.
                 cameraProvider?.unbindAll()
                 imageCapture = null
                 camera = null
                 videoBound = false
             }
         }
+    }
+
+    // Stop an in-flight recording only when the whole screen leaves composition (not on the
+    // Photo<->Video rebind above). Keyed on Unit so a mode switch never triggers it.
+    DisposableEffect(Unit) {
+        onDispose { videoRecorder?.stop() }
     }
 
     DisposableEffect(camera, lifecycleOwner) {
