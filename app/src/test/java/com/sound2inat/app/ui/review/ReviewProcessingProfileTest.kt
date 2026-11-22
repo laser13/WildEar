@@ -2,7 +2,6 @@ package com.sound2inat.app.ui.review
 
 import com.google.common.truth.Truth.assertThat
 import com.sound2inat.audio.SpectrogramPalette
-import com.sound2inat.audio.SpectrogramRenderProfile
 import org.junit.Test
 
 class ReviewProcessingProfileTest {
@@ -19,9 +18,8 @@ class ReviewProcessingProfileTest {
         assertThat(profile.spectrogramConfig.gainDb).isNull()
         assertThat(profile.spectrogramConfig.effectivePalette).isEqualTo(SpectrogramPalette.INK)
         assertThat(profile.spectrogramConfig.effectiveGainDb).isEqualTo(0f)
-        val live = SpectrogramRenderProfile.LiveBird
-        assertThat(profile.spectrogramConfig.effectiveRangeSpec.fMinHz).isEqualTo(live.minFrequencyHz)
-        assertThat(profile.spectrogramConfig.effectiveRangeSpec.fMaxHz).isEqualTo(live.maxFrequencyHz)
+        assertThat(profile.spectrogramConfig.effectiveRangeSpec.fMinHz).isEqualTo(0)
+        assertThat(profile.spectrogramConfig.effectiveRangeSpec.fMaxHz).isEqualTo(11_025)
     }
 
     @Test

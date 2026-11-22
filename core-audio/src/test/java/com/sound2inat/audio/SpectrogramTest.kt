@@ -36,6 +36,22 @@ class SpectrogramTest {
     }
 
     @Test
+    fun `amplitude scale reads a sine of amplitude A as 20 log10 A dB`() {
+        val s = Spectrogram(fftSize = 1024, hopSize = 1024, sampleRateHz = 48_000, amplitudeScale = true)
+        val freqHz = 85.0 * 48_000 / 1024 // exactly on bin 85
+        val signal = FloatArray(1024) { i -> (0.1 * sin(2.0 * PI * freqHz * i / 48_000)).toFloat() }
+        val col = s.process(signal).single()
+        assertThat(col[85]).isWithin(0.5f).of(-20f)
+    }
+
+    @Test
+    fun `custom dB floor clamps silence`() {
+        val s = Spectrogram(fftSize = 1024, hopSize = 1024, sampleRateHz = 48_000, dbFloor = -100f)
+        val col = s.process(FloatArray(1024)).single()
+        for (v in col) assertThat(v).isEqualTo(-100f)
+    }
+
+    @Test
     fun `subsequent columns appear every hopSize samples after first`() {
         val s = Spectrogram(fftSize = 1024, hopSize = 256, sampleRateHz = 48_000)
         // First fill: 1024 samples → 1 column

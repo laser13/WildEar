@@ -149,8 +149,6 @@ private fun RecordingBody(
         }
     }
 
-    val spectrogramBg = MaterialTheme.colorScheme.surface
-
     Column(
         modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -164,7 +162,6 @@ private fun RecordingBody(
             LiveSpectrogramView(
                 audioBlocks = audioBlocks,
                 sampleRateHz = sampleRateHz,
-                backgroundColor = spectrogramBg,
                 modifier = Modifier.fillMaxSize(),
             )
             // Backlog delay hint (bottom-left pill)

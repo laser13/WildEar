@@ -95,12 +95,11 @@ internal class ProductionVisualsProvider(
             Mono16Info(sampleRateHz = it.sampleRateHz, totalSamples = it.totalSamples)
         }
         val palette = config.palette ?: SpectrogramPalette.INK
-        val contrastDb = config.gainDb ?: 0f
         val renderStart = SystemClock.elapsedRealtime()
         val rendered = SpectrogramPngRenderer.renderStreaming(
             sampleRateHz = info.sampleRateHz,
             palette = palette,
-            contrastDb = contrastDb,
+            gainDb = config.gainDb ?: 0f,
         ) { onBlock ->
             WavPcmReader.stream(input) { chunk, _ ->
                 onBlock(FloatArray(chunk.size) { i -> chunk[i] / Short.MAX_VALUE.toFloat() })
