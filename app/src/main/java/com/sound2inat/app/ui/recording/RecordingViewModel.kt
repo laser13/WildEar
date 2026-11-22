@@ -68,12 +68,13 @@ class RecordingViewModel(
     private var perms: PermissionsController? = null
 
     /**
-     * Must be called once from the screen before [start] is invoked.
-     * [PermissionsController] comes from [com.sound2inat.app.permissions.LocalPermissionsController]
-     * and cannot be injected via Hilt.
+     * Called by the screen before [start], again after every Activity
+     * recreation. The controller comes from
+     * [com.sound2inat.app.permissions.LocalPermissionsController] and cannot be
+     * injected via Hilt; it dies with its Activity, so the latest one wins.
      */
     fun initWithPermissions(p: PermissionsController) {
-        if (perms == null) perms = p
+        perms = p
     }
 
     val hasCamera: Boolean = true
@@ -121,6 +122,8 @@ class RecordingViewModel(
     val sampleRateHz: Int get() = controller.sampleRateHz
 
     fun start() {
+        // The screen calls start() again after a rotation or other config change.
+        if (controller.state.value is RecordingSessionState.Recording) return
         hasSeenRecording = false // reset so the Done guard works for this session
         viewModelScope.launch {
             val p = checkNotNull(perms) { "initWithPermissions must be called before start()" }
