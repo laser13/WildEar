@@ -55,7 +55,7 @@ class RecordingControllerTest {
         files = WavFileStore(tmp.root)
         draftDao = FakeDraftDao()
         detectionDao = FakeDetectionDao()
-        drafts = DraftRepository(draftDao, detectionDao, files, nowMs = { 0L })
+        drafts = DraftRepository(draftDao, detectionDao, files, nowMs = { 0L }, ioDispatcher = dispatcher)
     }
 
     private fun build(
@@ -124,6 +124,106 @@ class RecordingControllerTest {
         ctrl.stop()
         runCurrent()
         assertThat(ctrl.state.value).isInstanceOf(RecordingSessionState.Done::class.java)
+    }
+
+    @Test
+    fun `start creates a recording draft that gets the GPS fix`() = runTest(dispatcher) {
+        val ctrl = build()
+        ctrl.start()
+        runCurrent()
+        val row = draftDao.inserted.single()
+        assertThat(row.status).isEqualTo(DraftStatus.RECORDING)
+        assertThat(row.latitude).isEqualTo(34.7)
+        ctrl.cancel()
+        runCurrent()
+    }
+
+    @Test
+    fun `stop finishes the recording draft instead of adding a second one`() = runTest(dispatcher) {
+        val ctrl = build(engineFactory = null)
+        ctrl.start()
+        runCurrent()
+        ctrl.stop()
+        runCurrent()
+        val row = draftDao.inserted.single()
+        assertThat(row.status).isEqualTo(DraftStatus.PENDING_INFERENCE)
+        assertThat(row.durationMs).isEqualTo(1234L)
+    }
+
+    @Test
+    fun `a session without GPS does not inherit the previous session's fix`() = runTest(dispatcher) {
+        val location = SequenceLocation(Fix(34.7, 33.04, 5f, 1L), null)
+        val ctrl = build(location = location, engineFactory = null)
+        ctrl.start()
+        runCurrent()
+        ctrl.stop()
+        runCurrent()
+        ctrl.start()
+        runCurrent()
+        val second = (ctrl.state.value as RecordingSessionState.Recording).draftId
+        ctrl.stop()
+        runCurrent()
+        assertThat(draftDao.getById(second)!!.latitude).isNull()
+    }
+
+    @Test
+    fun `recovery carries on past a draft whose database write fails`() = runTest(dispatcher) {
+        for (id in listOf("bad", "good")) {
+            val wav = files.newRecordingFile(id).apply { writeBytes(staleWavBytes(dataBytes = 96_000)) }
+            drafts.startRecording(id, wav.absolutePath, startedAtUtcMs = 1L)
+        }
+        draftDao.failUpdateFor = "bad"
+        val ctrl = build()
+
+        ctrl.recoverInterrupted()
+        runCurrent()
+
+        assertThat(draftDao.getById("good")!!.status).isEqualTo(DraftStatus.PENDING_INFERENCE)
+    }
+
+    @Test
+    fun `recovery deletes the file of a recording with no usable audio`() = runTest(dispatcher) {
+        val empty = files.newRecordingFile("empty").apply { writeBytes(ByteArray(44)) }
+        drafts.startRecording("empty", empty.absolutePath, startedAtUtcMs = 1L)
+        val ctrl = build()
+
+        ctrl.recoverInterrupted()
+        runCurrent()
+
+        assertThat(draftDao.getById("empty")).isNull()
+        assertThat(empty.exists()).isFalse()
+    }
+
+    @Test
+    fun `cancel removes the recording draft`() = runTest(dispatcher) {
+        val ctrl = build()
+        ctrl.start()
+        runCurrent()
+        ctrl.cancel()
+        runCurrent()
+        assertThat(draftDao.inserted).isEmpty()
+    }
+
+    @Test
+    fun `recoverInterrupted repairs a cut-off recording and leaves the live one alone`() = runTest(dispatcher) {
+        val cutOff = files.newRecordingFile("old").apply { writeBytes(staleWavBytes(dataBytes = 96_000)) }
+        drafts.startRecording("old", cutOff.absolutePath, startedAtUtcMs = 1L)
+        drafts.startRecording("gone", files.newRecordingFile("gone").absolutePath, startedAtUtcMs = 2L)
+        val ctrl = build()
+        ctrl.start()
+        runCurrent()
+        val liveId = (ctrl.state.value as RecordingSessionState.Recording).draftId
+
+        ctrl.recoverInterrupted()
+        runCurrent()
+
+        val old = draftDao.getById("old")!!
+        assertThat(old.status).isEqualTo(DraftStatus.PENDING_INFERENCE)
+        assertThat(old.durationMs).isEqualTo(1_000L)
+        assertThat(draftDao.getById("gone")).isNull() // no audio on disk
+        assertThat(draftDao.getById(liveId)!!.status).isEqualTo(DraftStatus.RECORDING)
+        ctrl.cancel()
+        runCurrent()
     }
 
     @Test
@@ -254,6 +354,32 @@ private class FakeRecorder : Recorder {
     }
 }
 
+/** A WAV as WavWriter leaves it when the process dies: header still says 0 data bytes. */
+private fun staleWavBytes(dataBytes: Int): ByteArray {
+    val header = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN).apply {
+        put("RIFF".toByteArray())
+        putInt(36)
+        put("WAVE".toByteArray())
+        put("fmt ".toByteArray())
+        putInt(16)
+        putShort(1)
+        putShort(1)
+        putInt(48_000)
+        putInt(96_000)
+        putShort(2)
+        putShort(16)
+        put("data".toByteArray())
+        putInt(0)
+    }.array()
+    return header + ByteArray(dataBytes)
+}
+
+/** Returns [fixes] in order, one per session. */
+private class SequenceLocation(vararg fixes: Fix?) : LocationProvider {
+    private val queue = ArrayDeque(fixes.toList())
+    override suspend fun getCurrent(timeoutMs: Long): Fix? = queue.removeFirstOrNull()
+}
+
 private class FakeLocation(private val out: Fix?) : LocationProvider {
     override suspend fun getCurrent(timeoutMs: Long): Fix? = out
 }
@@ -308,9 +434,11 @@ private class FakeLiveEngine : LiveInferenceEngine(
 
 private class FakeDraftDao : DraftDao {
     val inserted = mutableListOf<DraftEntity>()
+    var failUpdateFor: String? = null
 
     override fun insert(d: DraftEntity) { inserted += d }
     override fun update(d: DraftEntity) {
+        check(d.id != failUpdateFor) { "disk full" }
         val i = inserted.indexOfFirst { it.id == d.id }
         if (i >= 0) inserted[i] = d
     }

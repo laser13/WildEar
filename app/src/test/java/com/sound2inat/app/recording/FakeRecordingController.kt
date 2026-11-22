@@ -23,6 +23,7 @@ class FakeRecordingController : RecordingController {
     }
     override suspend fun stop() { stopCalled = true }
     override fun cancel() { cancelCalled = true }
+    override suspend fun recoverInterrupted() = Unit
 
     fun setState(s: RecordingSessionState) { _state.value = s }
 }

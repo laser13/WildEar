@@ -9,7 +9,9 @@ import com.sound2inat.inference.SourceStats
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -42,7 +44,10 @@ class DraftRepository(
      * in-flight read-merge-write cycle and clobber the other job's results.
      */
     private val persistMutex = Mutex()
-    fun observeAll(): Flow<List<DraftEntity>> = drafts.observeAll()
+
+    /** All drafts except recordings still in progress. */
+    fun observeAll(): Flow<List<DraftEntity>> =
+        drafts.observeAll().map { all -> all.filter { it.status != DraftStatus.RECORDING } }
 
     /**
      * Emits the latest [DraftWithDetections] each time the draft row OR its detections change.
@@ -84,47 +89,113 @@ class DraftRepository(
         )
     }
 
+    /** Inserts the draft of a recording that has just started; see [DraftStatus.RECORDING]. */
+    suspend fun startRecording(id: String, audioPath: String, startedAtUtcMs: Long) = withContext(ioDispatcher) {
+        val now = nowMs()
+        drafts.insert(
+            DraftEntity(
+                id = id,
+                audioPath = audioPath,
+                recordedAtUtcMs = startedAtUtcMs,
+                durationMs = 0L,
+                latitude = null,
+                longitude = null,
+                locationAccuracyMeters = null,
+                status = DraftStatus.RECORDING,
+                modelId = null,
+                modelVersion = null,
+                createdAtUtcMs = now,
+                updatedAtUtcMs = now,
+            ),
+        )
+    }
+
+    /** Stores the GPS fix of a recording in progress; a no-op once it was finished. */
+    suspend fun updateLocation(id: String, latitude: Double, longitude: Double, accuracyMeters: Float?) =
+        withContext(ioDispatcher) {
+            runInTransaction {
+                val d = drafts.getById(id)?.takeIf { it.status == DraftStatus.RECORDING } ?: return@runInTransaction
+                drafts.update(
+                    d.copy(
+                        latitude = latitude,
+                        longitude = longitude,
+                        locationAccuracyMeters = accuracyMeters,
+                        updatedAtUtcMs = nowMs(),
+                    ),
+                )
+            }
+        }
+
     /**
-     * Atomic equivalent of [create] + [attachDetections] for the live recording
-     * path. Inserts a draft that is already in [DraftStatus.PENDING_REVIEW]
-     * with the given live detections, so the offline [com.sound2inat.inference.InferenceJob]
-     * never picks it up. Use this only when detections were produced inline
-     * (RecordingViewModel + LiveInferenceEngine); offline flows still call
-     * [create] then [attachDetections].
+     * Completes a stopped recording. With live [detections] the draft goes
+     * straight to [DraftStatus.PENDING_REVIEW] (the offline inference job never
+     * picks it up); without, to [DraftStatus.PENDING_INFERENCE]. Inserts the
+     * draft if [startRecording] never managed to.
      */
     @Suppress("LongParameterList")
-    suspend fun createWithDetections(
+    suspend fun finishRecording(
         id: String,
-        audioPath: String,
-        recordedAtUtcMs: Long,
         durationMs: Long,
         latitude: Double?,
         longitude: Double?,
         accuracyMeters: Float?,
-        modelId: String,
-        modelVersion: String,
+        modelId: String?,
+        modelVersion: String?,
         detections: List<AggregatedDetection>,
     ) = withContext(ioDispatcher) {
         val now = nowMs()
         val detectionDao = this@DraftRepository.detections
+        val live = detections.isNotEmpty()
         runInTransaction {
-            drafts.insert(
-                DraftEntity(
-                    id = id,
-                    audioPath = audioPath,
-                    recordedAtUtcMs = recordedAtUtcMs,
-                    durationMs = durationMs,
-                    latitude = latitude,
-                    longitude = longitude,
-                    locationAccuracyMeters = accuracyMeters,
-                    status = DraftStatus.PENDING_REVIEW,
-                    modelId = modelId,
-                    modelVersion = modelVersion,
-                    createdAtUtcMs = now,
-                    updatedAtUtcMs = now,
-                ),
+            val existing = drafts.getById(id)
+            val base = existing ?: DraftEntity(
+                id = id,
+                audioPath = files.newRecordingFile(id).absolutePath,
+                recordedAtUtcMs = now - durationMs,
+                durationMs = durationMs,
+                latitude = null,
+                longitude = null,
+                locationAccuracyMeters = null,
+                status = DraftStatus.RECORDING,
+                modelId = null,
+                modelVersion = null,
+                createdAtUtcMs = now,
+                updatedAtUtcMs = now,
             )
-            detectionDao.insertAll(detections.map { it.toEntity(id) })
+            val finished = base.copy(
+                durationMs = durationMs,
+                latitude = latitude ?: base.latitude,
+                longitude = longitude ?: base.longitude,
+                locationAccuracyMeters = accuracyMeters ?: base.locationAccuracyMeters,
+                status = if (live) DraftStatus.PENDING_REVIEW else DraftStatus.PENDING_INFERENCE,
+                modelId = if (live) modelId else null,
+                modelVersion = if (live) modelVersion else null,
+                updatedAtUtcMs = now,
+            )
+            if (existing == null) drafts.insert(finished) else drafts.update(finished)
+            if (live) detectionDao.insertAll(detections.map { it.toEntity(id) })
+        }
+    }
+
+    /** Drops the draft of a cancelled recording (the WAV is removed by the recorder); a finished draft is kept. */
+    suspend fun discardRecording(id: String) = withContext(ioDispatcher) {
+        runInTransaction {
+            if (drafts.getById(id)?.status == DraftStatus.RECORDING) drafts.deleteById(id)
+        }
+    }
+
+    /** Drafts still in [DraftStatus.RECORDING]: outside a live session, recordings that were cut off. */
+    suspend fun interruptedRecordings(): List<DraftEntity> = withContext(ioDispatcher) {
+        drafts.observeAll().first().filter { it.status == DraftStatus.RECORDING }
+    }
+
+    /** Turns a cut-off recording into a normal draft awaiting analysis. */
+    suspend fun markInterrupted(id: String, durationMs: Long) = withContext(ioDispatcher) {
+        runInTransaction {
+            val d = drafts.getById(id)?.takeIf { it.status == DraftStatus.RECORDING } ?: return@runInTransaction
+            drafts.update(
+                d.copy(durationMs = durationMs, status = DraftStatus.PENDING_INFERENCE, updatedAtUtcMs = nowMs())
+            )
         }
     }
 
