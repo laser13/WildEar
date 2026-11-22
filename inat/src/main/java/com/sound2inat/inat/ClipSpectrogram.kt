@@ -25,7 +25,7 @@ internal fun renderClipSpectrogramPng(
     destination: File,
     peakOffsetMs: LongRange? = null,
     palette: SpectrogramPalette = SpectrogramPalette.INK,
-    contrastDb: Float = 0f,
+    gainDb: Float = 0f,
 ): File? {
     if (!clipWav.exists() || clipWav.length() <= 0L) return null
     val (shorts, sampleRateHz) = WavPcmReader.readMono16(clipWav)
@@ -37,7 +37,7 @@ internal fun renderClipSpectrogramPng(
         samples = samples,
         sampleRateHz = sampleRateHz,
         palette = palette,
-        contrastDb = contrastDb,
+        gainDb = gainDb,
     )
     val preview: SpectrogramPreview = rendered.preview
     if (preview.width <= 0 || preview.height <= 0) return null

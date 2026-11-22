@@ -2,25 +2,22 @@ package com.sound2inat.app.ui.review
 
 import com.sound2inat.app.ui.spectrogram.DisplayRangeSpec
 import com.sound2inat.audio.SpectrogramPalette
-import com.sound2inat.audio.SpectrogramRenderProfile
+import com.sound2inat.audio.SpectrogramVisualPipeline
 
 /**
  * Review-screen spectrogram visual configuration.
  *
  * Both [palette] and [gainDb] are nullable; null means "follow the live-recording
- * defaults" (grey INK palette, 0 dB contrast). The display range is fixed to the
- * live profile range (500 Hz – 10 kHz). Use [effectiveRangeSpec], [effectivePalette]
- * and [effectiveGainDb] when you need a concrete value for rendering.
+ * defaults" (INK palette, 0 dB gain). The frequency range is the live view's
+ * linear 0–11 kHz. Use [effectiveRangeSpec], [effectivePalette] and
+ * [effectiveGainDb] when you need a concrete value for rendering.
  */
 data class ReviewSpectrogramConfig(
     val palette: SpectrogramPalette? = null,
     val gainDb: Float? = null,
 ) {
     val effectiveRangeSpec: DisplayRangeSpec
-        get() {
-            val live = SpectrogramRenderProfile.LiveBird
-            return DisplayRangeSpec(live.minFrequencyHz, live.maxFrequencyHz)
-        }
+        get() = DisplayRangeSpec(0, SpectrogramVisualPipeline.MAX_FREQUENCY_HZ)
 
     val effectivePalette: SpectrogramPalette
         get() = palette ?: SpectrogramPalette.INK

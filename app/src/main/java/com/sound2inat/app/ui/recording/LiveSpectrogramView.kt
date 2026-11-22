@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import com.sound2inat.audio.Spectrogram
 import com.sound2inat.audio.SpectrogramColorMap
 import com.sound2inat.audio.SpectrogramRingBuffer
 import com.sound2inat.audio.SpectrogramVisualPipeline
@@ -21,13 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.withContext
 
-// Merlin's UI spectrogram is a 512-point frame / 256 hop at 22.05 kHz
-// (ui_spectrogram.tflite). The same frame and hop durations at 48 kHz:
-private const val FFT_SIZE = 1024 // 21 ms
-private const val HOP_SIZE = 512 // 10.7 ms
-private const val MAX_FREQUENCY_HZ = 11_025
 private const val VISIBLE_SECONDS = 5
-private const val DB_FLOOR = -100f
 private const val WHITE = -1 // 0xFFFFFFFF
 private const val BLACK = -16777216 // 0xFF000000
 
@@ -48,14 +41,12 @@ fun LiveSpectrogramView(
     modifier: Modifier = Modifier,
 ) {
     val lut = remember { SpectrogramColorMap.ink(WHITE, BLACK) }
-    val width = VISIBLE_SECONDS * sampleRateHz / HOP_SIZE
-    val bins = SpectrogramVisualPipeline.binCountUpTo(MAX_FREQUENCY_HZ, FFT_SIZE, sampleRateHz)
+    val width = VISIBLE_SECONDS * sampleRateHz / SpectrogramVisualPipeline.HOP_SIZE
+    val bins = SpectrogramVisualPipeline.binCount(sampleRateHz)
 
     val pixels = remember(sampleRateHz) { IntArray(width * bins) { WHITE } }
     val ring = remember(sampleRateHz) { SpectrogramRingBuffer(width, bins) }
-    val spectrogram = remember(sampleRateHz) {
-        Spectrogram(FFT_SIZE, HOP_SIZE, sampleRateHz, dbFloor = DB_FLOOR, amplitudeScale = true)
-    }
+    val spectrogram = remember(sampleRateHz) { SpectrogramVisualPipeline.newSpectrogram(sampleRateHz) }
     val inkColumn = remember(sampleRateHz) { FloatArray(bins) }
     val bitmaps = remember(sampleRateHz) {
         Array(2) { Bitmap.createBitmap(width, bins, Bitmap.Config.ARGB_8888) }
@@ -68,7 +59,7 @@ fun LiveSpectrogramView(
             val updated = withContext(Dispatchers.Default) {
                 val columns = spectrogram.process(block)
                 for (col in columns) {
-                    for (i in 0 until bins) inkColumn[i] = SpectrogramVisualPipeline.absoluteInk(col[i], DB_FLOOR)
+                    for (i in 0 until bins) inkColumn[i] = SpectrogramVisualPipeline.absoluteInk(col[i], SpectrogramVisualPipeline.DB_FLOOR)
                     ring.append(inkColumn)
                 }
                 if (columns.isNotEmpty()) {

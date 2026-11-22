@@ -21,14 +21,14 @@ class SpectrogramPngRendererStreamingTest {
             samples = samples,
             sampleRateHz = sampleRate,
             palette = SpectrogramPalette.INK,
-            contrastDb = 0f,
+            gainDb = 0f,
         )
 
         // Feed the same samples in small, ragged blocks via the streaming entry point.
         val streamed = SpectrogramPngRenderer.renderStreaming(
             sampleRateHz = sampleRate,
             palette = SpectrogramPalette.INK,
-            contrastDb = 0f,
+            gainDb = 0f,
         ) { onBlock ->
             var i = 0
             val blockSizes = intArrayOf(1000, 333, 4096, 7, 16_384)
@@ -57,7 +57,7 @@ class SpectrogramPngRendererStreamingTest {
         val streamed = SpectrogramPngRenderer.renderStreaming(
             sampleRateHz = 48_000,
             palette = SpectrogramPalette.INK,
-            contrastDb = 0f,
+            gainDb = 0f,
         ) { /* emit nothing */ }
         assertThat(streamed.displayPlane.width).isEqualTo(0)
         assertThat(streamed.preview.argb).hasLength(0)

@@ -276,7 +276,7 @@ class INatSubmitter(
             draftDurationMs = draft.draft.durationMs,
             cropDir = cropDir,
             paletteName = draft.draft.paletteName,
-            contrastDb = draft.draft.spectrogramGainDb ?: 0f,
+            gainDb = draft.draft.spectrogramGainDb ?: 0f,
         )
         check(clips.isNotEmpty()) {
             "All WAV trims failed for $name — disk full or audio corrupted?"
@@ -390,7 +390,7 @@ class INatSubmitter(
         draftDurationMs: Long,
         cropDir: File,
         paletteName: String?,
-        contrastDb: Float,
+        gainDb: Float,
     ): List<ClipArtifacts> = withContext(ioDispatcher) {
         val ranges = com.sound2inat.inference.FragmentRanges.decode(det.fragmentRanges)
         val clips = ClipPlanner.plan(
@@ -399,7 +399,7 @@ class INatSubmitter(
             lastSeenMs = det.lastSeenMs,
             recordingDurationMs = draftDurationMs,
         )
-        // Mirror the Review UI's palette/contrast fallback so the uploaded PNG
+        // Mirror the Review UI's palette/gain fallback so the uploaded PNG
         // matches what the user saw in the Review screen ([ReviewViewModel]
         // uses `palette ?: INK` and `gainDb ?: 0f` for the live preview).
         val palette = paletteName
@@ -428,7 +428,7 @@ class INatSubmitter(
                     destination = pngOut,
                     peakOffsetMs = peakOffsetMs,
                     palette = palette,
-                    contrastDb = contrastDb,
+                    gainDb = gainDb,
                 )
             }
                 .getOrElse {
