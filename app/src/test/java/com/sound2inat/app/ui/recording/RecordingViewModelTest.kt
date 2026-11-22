@@ -107,6 +107,46 @@ class RecordingViewModelTest {
     }
 
     @Test
+    fun `start uses the permissions controller of the recreated activity`() = runTest {
+        // Rotation recreates the Activity: the old controller's launcher is
+        // unregistered and throws, the screen hands the VM a fresh one.
+        val vm = buildVm(perms = DeadPerms())
+        vm.initWithPermissions(grantedPerms())
+
+        vm.start()
+        runCurrent()
+
+        assertThat(fakeLauncher.startCalled).isTrue()
+    }
+
+    @Test
+    fun `start does nothing while a recording is already running`() = runTest {
+        val perms = CountingPerms()
+        val vm = buildVm(perms = perms)
+        fakeController.setState(
+            RecordingSessionState.Recording(
+                draftId = "d1",
+                recordingStartMs = 0L,
+                elapsedMs = 23_000L,
+                rms = 0.1f,
+                gpsFix = null,
+                locationTimedOut = false,
+                warningSoftLimit = false,
+                backlogWindows = 0,
+                detections = emptyList(),
+                lastDetection = null,
+            ),
+        )
+        runCurrent()
+
+        vm.start()
+        runCurrent()
+
+        assertThat(perms.requests).isEqualTo(0)
+        assertThat(fakeLauncher.startCalled).isFalse()
+    }
+
+    @Test
     fun `stop calls launcher stop`() = runTest {
         val vm = buildVm()
 
@@ -287,6 +327,23 @@ private class FakePerms(
     override suspend fun request(permissions: Set<Permission>): Map<Permission, PermissionStatus> =
         permissions.associateWith { grants[it] ?: PermissionStatus.DENIED }
 
+    override fun openAppSettings() = Unit
+}
+
+private class DeadPerms : PermissionsController {
+    override val statuses: StateFlow<Map<Permission, PermissionStatus>> = MutableStateFlow(emptyMap())
+    override suspend fun request(permissions: Set<Permission>): Map<Permission, PermissionStatus> =
+        error("Attempting to launch an unregistered ActivityResultLauncher")
+    override fun openAppSettings() = Unit
+}
+
+private class CountingPerms : PermissionsController {
+    var requests = 0
+    override val statuses: StateFlow<Map<Permission, PermissionStatus>> = MutableStateFlow(emptyMap())
+    override suspend fun request(permissions: Set<Permission>): Map<Permission, PermissionStatus> {
+        requests++
+        return permissions.associateWith { PermissionStatus.GRANTED }
+    }
     override fun openAppSettings() = Unit
 }
 
