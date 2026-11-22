@@ -524,7 +524,8 @@ private fun statusVisuals(
         }
     }
     return when (status) {
-        DraftStatus.PENDING_INFERENCE -> Icons.Filled.Autorenew to colors.secondary
+        // RECORDING never reaches the list (DraftRepository.observeAll hides it).
+        DraftStatus.RECORDING, DraftStatus.PENDING_INFERENCE -> Icons.Filled.Autorenew to colors.secondary
         DraftStatus.PENDING_REVIEW -> Icons.Filled.Visibility to colors.tertiary
         DraftStatus.REVIEWED -> Icons.Filled.Done to colors.primary
         DraftStatus.UPLOADED -> Icons.Filled.CloudDone to colors.primary
@@ -580,7 +581,7 @@ private fun statusHeadline(status: DraftStatus, analysedButEmpty: Boolean, jobSt
     activeJobLabel(status, jobStatus)?.let { return it }
     return stringResource(
         when (status) {
-            DraftStatus.PENDING_INFERENCE -> R.string.home_headline_analyzing
+            DraftStatus.RECORDING, DraftStatus.PENDING_INFERENCE -> R.string.home_headline_analyzing
             DraftStatus.PENDING_REVIEW -> R.string.home_headline_ready_review
             DraftStatus.REVIEWED -> R.string.home_headline_ready_submit
             DraftStatus.UPLOADED -> R.string.home_headline_submitted

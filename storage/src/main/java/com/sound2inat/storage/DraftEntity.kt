@@ -3,7 +3,8 @@ package com.sound2inat.storage
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
-enum class DraftStatus { PENDING_INFERENCE, PENDING_REVIEW, REVIEWED, UPLOADED }
+/** [RECORDING]: the audio is still being written; hidden from lists until stopped or recovered. */
+enum class DraftStatus { RECORDING, PENDING_INFERENCE, PENDING_REVIEW, REVIEWED, UPLOADED }
 
 @Entity(tableName = "drafts")
 data class DraftEntity(

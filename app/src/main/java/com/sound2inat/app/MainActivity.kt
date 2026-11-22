@@ -16,8 +16,12 @@ import com.sound2inat.app.data.ThemeMode
 import com.sound2inat.app.nav.RootScaffold
 import com.sound2inat.app.permissions.AndroidPermissionsController
 import com.sound2inat.app.permissions.LocalPermissionsController
+import com.sound2inat.app.recording.RecordingController
 import com.sound2inat.app.ui.theme.Sound2iNatTheme
+import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -25,9 +29,15 @@ class MainActivity : ComponentActivity() {
 
     @Inject lateinit var settings: Settings
 
+    @Inject lateinit var recordingController: Lazy<RecordingController>
+
+    @Inject lateinit var applicationScope: CoroutineScope
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Idempotent and skips the live session, so re-running on Activity recreation is harmless.
+        applicationScope.launch { recordingController.get().recoverInterrupted() }
         val perms = AndroidPermissionsController(this)
         setContent {
             val themeMode by settings.themeMode.collectAsState(initial = ThemeMode.SYSTEM)

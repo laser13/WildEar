@@ -1,5 +1,7 @@
 package com.sound2inat.app.recording
 
+import android.util.Log
+import com.sound2inat.audio.WavWriter
 import com.sound2inat.inat.RegionFilter
 import com.sound2inat.inference.AggregatedDetection
 import com.sound2inat.inference.DetectionAggregator
@@ -12,6 +14,7 @@ import com.sound2inat.modelmanager.ModelIds
 import com.sound2inat.recorder.Recorder
 import com.sound2inat.storage.DraftRepository
 import com.sound2inat.storage.WavFileStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +31,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.io.File
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -61,6 +65,13 @@ interface RecordingController {
     suspend fun start()
     suspend fun stop()
     fun cancel()
+
+    /**
+     * Turns drafts left in RECORDING by a killed process into normal drafts
+     * awaiting analysis (repairing the WAV header), or drops them when no audio
+     * survived. Never touches the session currently recording.
+     */
+    suspend fun recoverInterrupted()
 }
 
 // --------------- Implementation ---------------
@@ -149,6 +160,11 @@ class DefaultRecordingController(
             val target = files.newRecordingFile(id)
             recordingStartMs = nowMs()
             recorder.start(target)
+            // ponytail: a failed insert costs only crash recovery; stop() inserts the draft anyway.
+            logFailure("could not create the recording draft") {
+                drafts.startRecording(id, target.absolutePath, recordingStartMs)
+            }
+            fix = null // never carry the previous session's location over
             _state.value = RecordingSessionState.Recording(
                 draftId = id,
                 recordingStartMs = recordingStartMs,
@@ -162,7 +178,13 @@ class DefaultRecordingController(
                 lastDetection = null,
             )
 
-            locationJob = scope.launch { fix = location.getCurrent(locationTimeoutMs) }
+            locationJob = scope.launch {
+                val got = location.getCurrent(locationTimeoutMs) ?: return@launch
+                fix = got
+                logFailure("could not store the GPS fix") {
+                    drafts.updateLocation(id, got.latitude, got.longitude, got.accuracyMeters)
+                }
+            }
             tickJob = scope.launch { tickLoop() }
             rmsJob = scope.launch {
                 recorder.rmsLevel.collect { rms ->
@@ -242,41 +264,30 @@ class DefaultRecordingController(
         }
         val result = recorder.stop()
         cancelJobs()
-        if (engine != null && finalDetections.isNotEmpty()) {
-            drafts.createWithDetections(
-                id = id,
-                audioPath = result.audioPath,
-                recordedAtUtcMs = recordingStartMs,
-                durationMs = result.durationMs,
-                latitude = fix?.latitude,
-                longitude = fix?.longitude,
-                accuracyMeters = fix?.accuracyMeters,
-                modelId = LIVE_MODEL_ID,
-                modelVersion = LIVE_MODEL_VERSION,
-                detections = finalDetections,
-            )
-        } else {
-            drafts.create(
-                id = id,
-                audioPath = result.audioPath,
-                recordedAtUtcMs = recordingStartMs,
-                durationMs = result.durationMs,
-                latitude = fix?.latitude,
-                longitude = fix?.longitude,
-                accuracyMeters = fix?.accuracyMeters,
-            )
-        }
+        drafts.finishRecording(
+            id = id,
+            durationMs = result.durationMs,
+            latitude = fix?.latitude,
+            longitude = fix?.longitude,
+            accuracyMeters = fix?.accuracyMeters,
+            modelId = LIVE_MODEL_ID,
+            modelVersion = LIVE_MODEL_VERSION,
+            detections = if (engine != null) finalDetections else emptyList(),
+        )
         activeEngine = null
         activeAggregator = null
         regionalStatusCache.clear()
         annotationInFlight.clear()
         pendingDisplay.clear()
+        draftId = null
         _state.value = RecordingSessionState.Done(id)
     }
 
     override fun cancel() {
         recorder.cancel()
         cancelJobs()
+        draftId?.let { id -> scope.launch { drafts.discardRecording(id) } }
+        draftId = null
         // Snapshot + clear references synchronously so a follow-up start() that
         // races with the launched tear-down can't observe the stale engine.
         val engine = activeEngine
@@ -299,6 +310,33 @@ class DefaultRecordingController(
             // by a subsequent cancel().
             if (pendingStopJob === job) pendingStopJob = null
         }
+    }
+
+    override suspend fun recoverInterrupted() {
+        startMutex.withLock {
+            val live = (_state.value as? RecordingSessionState.Recording)?.draftId
+            val interrupted = logFailure("could not list interrupted recordings") { drafts.interruptedRecordings() }
+            for (d in interrupted.orEmpty()) {
+                if (d.id == live) continue
+                // One bad draft (e.g. disk full) must not block the others or crash every launch.
+                logFailure("could not recover recording ${d.id}") {
+                    val file = File(d.audioPath)
+                    val durationMs = if (file.exists()) WavWriter.repairHeader(file) else null
+                    if (durationMs == null) drafts.delete(d.id) else drafts.markInterrupted(d.id, durationMs)
+                    Log.i(TAG, "recovered interrupted recording ${d.id}: ${durationMs ?: "no audio, dropped"}")
+                }
+            }
+        }
+    }
+
+    /** Runs [block]; logs and returns null on failure, but never swallows cancellation. */
+    private suspend fun <T> logFailure(what: String, block: suspend () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, what, e)
+        null
     }
 
     private fun cancelJobs() {
@@ -404,5 +442,6 @@ class DefaultRecordingController(
         const val DEFAULT_REGION_RADIUS_KM = 200
         const val LIVE_MODEL_ID = ModelIds.BIRDNET
         const val LIVE_MODEL_VERSION = "2.4"
+        private const val TAG = "RecordingController"
     }
 }
