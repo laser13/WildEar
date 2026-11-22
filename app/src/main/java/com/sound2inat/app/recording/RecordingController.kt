@@ -8,6 +8,7 @@ import com.sound2inat.inference.DetectionAggregator
 import com.sound2inat.inference.LiveInferenceEngine
 import com.sound2inat.inference.LiveInferenceEngineFactory
 import com.sound2inat.inference.RegionalStatus
+import com.sound2inat.inference.withPrior
 import com.sound2inat.location.Fix
 import com.sound2inat.location.LocationProvider
 import com.sound2inat.modelmanager.ModelIds
@@ -94,6 +95,8 @@ class DefaultRecordingController(
     private val regionFilter: RegionFilter? = null,
     private val regionFilterEnabled: Flow<Boolean> = flowOf(false),
     private val regionRadiusKm: Flow<Int> = flowOf(DEFAULT_REGION_RADIUS_KM),
+    /** BirdNET area priors (lat, lon, recordedAtMs); null coordinates = last known place. */
+    private val geoPriors: (suspend (Double?, Double?, Long) -> Map<String, Float>?)? = null,
     private val nowMs: () -> Long = { System.currentTimeMillis() },
     private val locationTimeoutMs: Long = LOCATION_TIMEOUT_MS,
     private val tickIntervalMs: Long = TICK_INTERVAL_MS,
@@ -124,6 +127,9 @@ class DefaultRecordingController(
     private var recordingStartMs: Long = 0L
 
     @Volatile private var fix: Fix? = null
+
+    /** Same filter the offline BirdNET run applies; null = not known yet, predictions pass. */
+    @Volatile private var priors: Map<String, Float>? = null
     private var tickJob: Job? = null
     private var rmsJob: Job? = null
     private var locationJob: Job? = null
@@ -166,6 +172,7 @@ class DefaultRecordingController(
                 drafts.startRecording(id, target.absolutePath, recordingStartMs)
             }
             fix = null // never carry the previous session's location over
+            priors = null
             _state.value = RecordingSessionState.Recording(
                 draftId = id,
                 recordingStartMs = recordingStartMs,
@@ -179,12 +186,18 @@ class DefaultRecordingController(
                 lastDetection = null,
             )
 
+            val startedAt = recordingStartMs
             locationJob = scope.launch {
+                // ponytail: predictions before these resolve pass unfiltered — only matters on
+                // the very first session (no last known place) until the GPS fix.
+                val lastPlace = launch { areaPriors(null, null, startedAt)?.let { priors = it } }
                 val got = location.getCurrent(locationTimeoutMs) ?: return@launch
                 fix = got
                 logFailure("could not store the GPS fix") {
                     drafts.updateLocation(id, got.latitude, got.longitude, got.accuracyMeters)
                 }
+                lastPlace.join() // the fix's priors must win over the last known place's
+                areaPriors(got.latitude, got.longitude, startedAt)?.let { priors = it }
             }
             tickJob = scope.launch { tickLoop() }
             rmsJob = scope.launch {
@@ -211,7 +224,8 @@ class DefaultRecordingController(
         predictionsJob = scope.launch {
             var lastSnap: List<AggregatedDetection>? = null
             var lastFix: Fix? = null
-            engine.predictions.collect { pred ->
+            engine.predictions.collect { raw ->
+                val pred = priors?.let { raw.withPrior(it) ?: return@collect } ?: raw
                 val snap = aggregator.addWindow(pred)
                 // Same instance = no reported species changed (see addWindow);
                 // BirdNET emits dozens of such predictions per window. A GPS
@@ -283,7 +297,7 @@ class DefaultRecordingController(
             accuracyMeters = fix?.accuracyMeters,
             modelId = LIVE_MODEL_ID,
             modelVersion = LIVE_MODEL_VERSION,
-            detections = if (engine != null) finalDetections else emptyList(),
+            detections = finalDetections.map { it.copy(regionalStatus = regionalStatusCache[it.taxonScientificName]) },
         )
         activeEngine = null
         activeAggregator = null
@@ -338,6 +352,11 @@ class DefaultRecordingController(
                 }
             }
         }
+    }
+
+    private suspend fun areaPriors(lat: Double?, lon: Double?, atMs: Long): Map<String, Float>? {
+        val source = geoPriors ?: return null
+        return logFailure("could not compute area priors") { source(lat, lon, atMs) }
     }
 
     /** Runs [block]; logs and returns null on failure, but never swallows cancellation. */

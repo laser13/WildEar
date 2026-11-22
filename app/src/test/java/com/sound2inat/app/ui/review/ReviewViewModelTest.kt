@@ -1143,6 +1143,48 @@ class ReviewViewModelTest {
     }
 
     @Test
+    fun `opening a recording saves the regional status it looks up`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val draftId = "ann_persist"
+            val draftDao = FakeDraftDao().apply {
+                insert(draftFor(draftId, status = DraftStatus.PENDING_REVIEW))
+            }
+            val detectionDao = FakeDetectionDao().apply {
+                insertAll(
+                    listOf(
+                        DetectionEntity(
+                            id = 1L,
+                            draftId = draftId,
+                            taxonScientificName = "Sayornis nigricans",
+                            taxonCommonName = "Black Phoebe",
+                            maxConfidence = 0.6f,
+                            detectedWindows = 1,
+                            firstSeenMs = 0L,
+                            lastSeenMs = 3_000L,
+                            isSelectedByUser = false,
+                        ),
+                    ),
+                )
+            }
+            val lookup = CountingLookup(placeIds = listOf(1L), inPlaces = false)
+            val repo = repo(draftDao, detectionDao)
+            ReviewViewModel(
+                draftId = draftId,
+                repo = repo,
+                player = FakeAudioPlayer(),
+                inference = noopInference(),
+                queue = makeQueue(draftRepo = repo),
+                ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+                regionFilter = RegionFilter(lookup),
+                externalScope = backgroundScope,
+            )
+
+            assertThat(detectionDao.listForDraft(draftId).single().regionalStatus)
+                .isEqualTo(RegionalStatus.NOT_CONFIRMED.name)
+            assertThat(lookup.checkCalls).isEqualTo(1) // saving must not re-trigger the lookup
+        }
+
+    @Test
     fun `launchAnnotation reads from repo cache and skips network for cached species`() =
         runTest(UnconfinedTestDispatcher()) {
             val draftId = "ann1"

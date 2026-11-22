@@ -10,7 +10,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.Calendar
 
 /**
  * Bundles the production inference seams that [com.sound2inat.app.ui.review.ReviewViewModel]
@@ -90,8 +89,10 @@ internal class ProductionInferenceJob(
     private val modelManager: ModelManager,
     private val settings: InferenceSettings,
     private val yamNetGate: YamNetGate?,
-    private val birdNetMeta: BirdNetMetaModel?,
+    birdNetMeta: BirdNetMetaModel?,
 ) : InferenceJob {
+
+    private val geoPriors = BirdNetGeoPriors(birdNetMeta, settings)
 
     @Suppress("TooGenericExceptionCaught", "LongMethod", "NestedBlockDepth", "CyclomaticComplexMethod")
     override suspend fun run(
@@ -121,12 +122,7 @@ internal class ProductionInferenceJob(
         // model isn't installed, the user disabled it in Settings, or coords
         // aren't known. Applied later only to BirdNET window predictions —
         // Perch has its own label space.
-        val birdNetMetaEnabled = settings.birdNetMetaEnabled.first()
-        val birdNetPriors = if (birdNetMetaEnabled) {
-            computeBirdNetPriors(latitude, longitude, observedAtMillis)
-        } else {
-            null
-        }
+        val birdNetPriors = geoPriors.forRecording(latitude, longitude, observedAtMillis)
         val allPreds = ArrayList<WindowPrediction>()
         val succeeded = ArrayList<BioacousticModel>()
         val perModelErrors = ArrayList<String>()
@@ -160,7 +156,7 @@ internal class ProductionInferenceJob(
                     result
                 }
                 val rescaled = if (model.modelId == BIRDNET_MODEL_ID && birdNetPriors != null) {
-                    applyBirdNetPriors(perModel, birdNetPriors)
+                    perModel.mapNotNull { it.withPrior(birdNetPriors) }
                 } else {
                     perModel
                 }
@@ -213,45 +209,6 @@ internal class ProductionInferenceJob(
             detections = rawDetections,
             windows = allPreds,
         )
-    }
-
-    /**
-     * Runs the BirdNET location/time meta-model once for this recording and
-     * returns the per-species multiplier map, or null when we have no priors
-     * to apply (model not installed, coords unknown, or any internal failure).
-     * Coords fall back to [InferenceSettings.lastKnownLat]/[lastKnownLon] when the
-     * recording itself has no GPS fix attached.
-     */
-    private suspend fun computeBirdNetPriors(
-        latitude: Double?,
-        longitude: Double?,
-        recordedAtMillis: Long,
-    ): Map<String, Float>? {
-        val meta = birdNetMeta ?: return null
-        val effectiveLat = latitude ?: settings.lastKnownLat.first() ?: return null
-        val effectiveLon = longitude ?: settings.lastKnownLon.first() ?: return null
-        val cal = Calendar.getInstance()
-        cal.timeInMillis = if (recordedAtMillis > 0L) recordedAtMillis else System.currentTimeMillis()
-        val week = BirdNetMetaModel.weekOfYearFromDayOfYear(cal.get(Calendar.DAY_OF_YEAR))
-        return meta.priorsByScientificName(effectiveLat, effectiveLon, week)
-    }
-
-    /**
-     * Folds [priors] into [preds]: species absent from the map (multiplier 0)
-     * are dropped entirely so they never reach the aggregator; species with a
-     * non-unit multiplier have their confidence scaled accordingly. Pass-through
-     * for species with multiplier 1.0 to avoid allocating new objects.
-     */
-    private fun applyBirdNetPriors(
-        preds: List<WindowPrediction>,
-        priors: Map<String, Float>,
-    ): List<WindowPrediction> = preds.mapNotNull { wp ->
-        val mult = priors[wp.taxonScientificName] ?: 0f
-        when {
-            mult <= 0f -> null
-            mult >= 1f -> wp
-            else -> wp.copy(confidence = wp.confidence * mult)
-        }
     }
 
     private companion object {
