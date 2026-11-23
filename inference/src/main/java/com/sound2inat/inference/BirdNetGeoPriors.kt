@@ -8,7 +8,7 @@ import java.util.Calendar
  * so both drop the same out-of-range species.
  */
 class BirdNetGeoPriors(
-    private val meta: BirdNetMetaModel?,
+    private val meta: BirdNetGeoModel?,
     private val settings: InferenceSettings,
 ) {
     /**
@@ -23,7 +23,7 @@ class BirdNetGeoPriors(
         val lon = longitude ?: settings.lastKnownLon.first() ?: return null
         val cal = Calendar.getInstance()
         cal.timeInMillis = if (observedAtMillis > 0L) observedAtMillis else System.currentTimeMillis()
-        val week = BirdNetMetaModel.weekOfYearFromDayOfYear(cal.get(Calendar.DAY_OF_YEAR))
+        val week = BirdNetGeoModel.weekOfYearFromDayOfYear(cal.get(Calendar.DAY_OF_YEAR))
         return model.priorsByScientificName(lat, lon, week)
     }
 }

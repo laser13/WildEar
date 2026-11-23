@@ -14,8 +14,8 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -155,7 +155,8 @@ class ModelManagerTest {
     @Test fun `zip descriptor extracts both entries from a single download`() = runTest {
         val modelBytes = ByteArray(4096) { (it % 251).toByte() }
         val labelBytes = "BN1\tA a\tAa\n".toByteArray()
-        val zip = zipOf("dir/junk.onnx" to ByteArray(2048) { 7 }, "dir/m.tflite" to modelBytes, "dir/l.txt" to labelBytes)
+        val zip =
+            zipOf("dir/junk.onnx" to ByteArray(2048) { 7 }, "dir/m.tflite" to modelBytes, "dir/l.txt" to labelBytes)
         server.enqueue(MockResponse().setBody(Buffer().write(zip)))
         val mm = ModelManager(filesDir = tmp.root, http = OkHttpClient())
         val states = mutableListOf<ModelInstallState>()

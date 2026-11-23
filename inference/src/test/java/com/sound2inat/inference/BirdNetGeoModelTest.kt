@@ -11,18 +11,13 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 
-class BirdNetMetaModelTest {
+class BirdNetGeoModelTest {
     @get:Rule val tmp = TemporaryFolder()
 
-    // 4 species lined up to exercise each threshold band.
-    private val labelsContent = """
-        Aaa speciesA_Common A
-        Bbb speciesB_Common B
-        Ccc speciesC_Common C
-        Ddd speciesD_Common D
-    """.trimIndent()
+    // Geomodel labels: tab-separated birdnet_id, scientific name, common name.
+    private val labelsContent = "BN1\tAaa speciesA\tCommon A\nBN2\tBbb speciesB\tCommon B\nBN3\tCcc speciesC\tCommon C\n"
 
-    private fun buildModel(probs: FloatArray, capturedInput: FloatArray? = null): BirdNetMetaModel {
+    private fun buildModel(probs: FloatArray, capturedInput: FloatArray? = null): BirdNetGeoModel {
         val modelFile = tmp.newFile("meta.tflite").apply { writeBytes(byteArrayOf(0)) }
         val labelsFile = tmp.newFile("labels.txt").apply { writeText(labelsContent) }
         val fakeFactory = object : InterpreterFactory {
@@ -53,44 +48,26 @@ class BirdNetMetaModelTest {
             ) = Unit
             override fun remove(descriptor: ModelDescriptor) = Unit
         }
-        return BirdNetMetaModel(fakeFactory, fakeManager)
+        return BirdNetGeoModel(fakeFactory, fakeManager)
     }
 
     @Test
-    fun `priors map quantizes raw probabilities into the four-band ladder`() = runTest {
-        // 0.02 → 1.0, 0.0085 → 0.8, 0.0015 → 0.5, 0.00005 → 0 (dropped)
-        val probs = floatArrayOf(0.02f, 0.0085f, 0.0015f, 0.00005f)
-        val model = buildModel(probs)
+    fun `species at or above 0_03 pass with multiplier 1, below are absent`() = runTest {
+        val model = buildModel(floatArrayOf(0.5f, 0.03f, 0.029f))
 
-        val priors = model.priorsByScientificName(latitude = 51.5, longitude = -0.1, weekOfYear = 12)
-        assertThat(priors).isNotNull()
-        requireNotNull(priors)
+        val priors = model.priorsByScientificName(latitude = 35.1, longitude = 33.4, weekOfYear = 42)
 
-        assertThat(priors).containsEntry("Aaa speciesA", 1.0f)
-        assertThat(priors).containsEntry("Bbb speciesB", 0.8f)
-        assertThat(priors).containsEntry("Ccc speciesC", 0.5f)
-        assertThat(priors).doesNotContainKey("Ddd speciesD")
+        assertThat(priors).containsExactly("Aaa speciesA", 1f, "Bbb speciesB", 1f)
     }
 
     @Test
-    fun `weekOfYear is folded into input via cos transform`() = runTest {
+    fun `week goes in raw, not cos-transformed`() = runTest {
         val captured = FloatArray(3)
-        val model = buildModel(floatArrayOf(0.5f, 0.5f, 0.5f, 0.5f), capturedInput = captured)
+        val model = buildModel(floatArrayOf(0.5f, 0.5f, 0.5f), capturedInput = captured)
 
-        // Week 12 ≈ cos(90°)+1 = 1.0; Week 1 ≈ cos(7.5°)+1 ≈ 1.99144
-        model.priorsByScientificName(latitude = 0.0, longitude = 0.0, weekOfYear = 12)
-        assertThat(captured[0]).isEqualTo(0.0f)
-        assertThat(captured[1]).isEqualTo(0.0f)
-        assertThat(captured[2]).isWithin(1e-4f).of(1.0f)
-    }
+        model.priorsByScientificName(latitude = 35.1, longitude = 33.4, weekOfYear = 42)
 
-    @Test
-    fun `lat and lon are passed through unchanged`() = runTest {
-        val captured = FloatArray(3)
-        val model = buildModel(floatArrayOf(0.5f, 0.5f, 0.5f, 0.5f), capturedInput = captured)
-        model.priorsByScientificName(latitude = 51.5, longitude = -0.13, weekOfYear = 24)
-        assertThat(captured[0]).isWithin(1e-4f).of(51.5f)
-        assertThat(captured[1]).isWithin(1e-4f).of(-0.13f)
+        assertThat(captured.toList()).containsExactly(35.1f, 33.4f, 42f).inOrder()
     }
 
     @Test
@@ -110,7 +87,7 @@ class BirdNetMetaModelTest {
             ) = Unit
             override fun remove(descriptor: ModelDescriptor) = Unit
         }
-        val model = BirdNetMetaModel(fakeFactory, fakeManager)
+        val model = BirdNetGeoModel(fakeFactory, fakeManager)
         assertThat(model.priorsByScientificName(0.0, 0.0, 1)).isNull()
     }
 
@@ -134,14 +111,14 @@ class BirdNetMetaModelTest {
             ) = Unit
             override fun remove(descriptor: ModelDescriptor) = Unit
         }
-        val model = BirdNetMetaModel(throwingFactory, fakeManager)
+        val model = BirdNetGeoModel(throwingFactory, fakeManager)
         assertThat(model.priorsByScientificName(0.0, 0.0, 1)).isNull()
     }
 
     @Test
     fun `weekOfYearFromDayOfYear maps day 1 to week 1 and day 366 to week 48`() {
-        assertThat(BirdNetMetaModel.weekOfYearFromDayOfYear(1)).isEqualTo(1)
-        assertThat(BirdNetMetaModel.weekOfYearFromDayOfYear(366)).isEqualTo(48)
-        assertThat(BirdNetMetaModel.weekOfYearFromDayOfYear(183)).isEqualTo(24)
+        assertThat(BirdNetGeoModel.weekOfYearFromDayOfYear(1)).isEqualTo(1)
+        assertThat(BirdNetGeoModel.weekOfYearFromDayOfYear(366)).isEqualTo(48)
+        assertThat(BirdNetGeoModel.weekOfYearFromDayOfYear(183)).isEqualTo(24)
     }
 }

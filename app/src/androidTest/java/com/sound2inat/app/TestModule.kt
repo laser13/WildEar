@@ -4,7 +4,7 @@ import com.sound2inat.app.di.SwappableModule
 import com.sound2inat.app.data.Settings
 import com.sound2inat.app.data.SettingsInferenceAdapter
 import com.sound2inat.inference.BioacousticModel
-import com.sound2inat.inference.BirdNetMetaModel
+import com.sound2inat.inference.BirdNetGeoModel
 import com.sound2inat.inference.DefaultInferenceUseCase
 import com.sound2inat.inference.InferenceUseCase
 import com.sound2inat.inference.LiveInferenceEngineFactory
@@ -72,7 +72,7 @@ object TestSwappableModule {
 
     /** Bypass BirdNET regional priors in e2e tests — ProductionInferenceJob skips rescaling. */
     @Provides @Singleton
-    fun provideBirdNetMeta(): BirdNetMetaModel? = null
+    fun provideBirdNetMeta(): BirdNetGeoModel? = null
 
     /**
      * Disable live inference in instrumented tests so the recorder falls back
@@ -100,7 +100,7 @@ object TestSwappableModule {
         modelManager: ModelManager,
         settings: Settings,
         yamNetGate: YamNetGate?,
-        birdNetMeta: BirdNetMetaModel?,
+        birdNetMeta: BirdNetGeoModel?,
     ): InferenceUseCase = DefaultInferenceUseCase(
         models = bioModels,
         descriptors = descriptors,

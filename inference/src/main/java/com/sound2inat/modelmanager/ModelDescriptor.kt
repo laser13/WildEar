@@ -101,38 +101,32 @@ object PerchV2 {
 }
 
 /**
- * BirdNET v2.4 location/time meta-model — Apache 2.0. A small TFLite that
- * takes `[lat, lon, weekMeta]` and emits one presence-prior per BirdNET
- * species (same class order as the audio model's labels). Used by
- * [com.sound2inat.inference.BirdNetMetaModel] to scale per-species confidence
- * down for species unlikely to be present at the recording location, which
- * is the official BirdNET way of doing "regional" filtering.
- *
- * Hidden so it doesn't appear in Settings — auto-installed alongside any
- * visible model (it pairs specifically with [BirdNetV24], but downloading
- * eagerly is cheap at ~6.7 MB and we don't yet have per-pair install gating).
- *
- * URL pinned to a commit hash in the same `woheller69/whoBIRD-TFlite` mirror
- * that hosts our main BirdNET weights, so the file can't shift under us.
+ * BirdNET Geomodel V3.0.5 — Apache 2.0. Input `[lat, lon, week 1–48]`, output one
+ * occurrence probability per species (see [com.sound2inat.inference.BirdNetGeoModel]).
+ * Published only inside a zip on Zenodo (the standalone V3.0.4 TFLite on GitHub
+ * needs the Flex `Erf` op), so both files are extracted from that one download;
+ * the SHA-256s are the entries'. Hidden: auto-installed after a visible model.
  */
-object BirdNetMetaV24 {
+object BirdNetGeoV3 {
+    private const val DIR = "BirdNET+_Geomodel_V3.0.5_Global_14K/"
+    private const val ZIP = "https://zenodo.org/records/24362980/files/" +
+        "BirdNET%2B_Geomodel_V3.0.5_Global_14K.zip?download=1"
+
     val descriptor = ModelDescriptor(
-        id = ModelIds.BIRDNET_META,
-        displayName = "BirdNET v2.4 location/time meta",
-        version = "2.4",
-        modelUrl = "https://raw.githubusercontent.com/woheller69/whoBIRD-TFlite/" +
-            "5f7852062000f165e7079467e2f616df9c799215/" +
-            "BirdNET_GLOBAL_6K_V2.4_MData_Model_FP16.tflite",
-        // Reuse the audio-model's labels — meta-model output is index-aligned
-        // with them, so we point at the same file rather than shipping a copy.
-        labelsUrl = BirdNetV24.descriptor.labelsUrl,
-        modelSha256 = "4813567791d2fe2f38fb9e195e61a6261141a6f3b134b3056b6b062d22ac88f5",
-        labelsSha256 = BirdNetV24.descriptor.labelsSha256,
-        license = "CC BY-NC-SA 4.0 (weights); MIT (BirdNET-Analyzer code)",
-        sizeBytes = 7_071_440L,
-        sampleRateHz = 0, // unused — meta input is [lat, lon, weekMeta]
+        id = ModelIds.BIRDNET_GEO,
+        displayName = "BirdNET Geomodel V3.0.5",
+        version = "3.0.5",
+        modelUrl = ZIP,
+        labelsUrl = ZIP,
+        modelZipEntry = DIR + "BirdNET+_Geomodel_V3.0.5_Global_14K_FP16.tflite",
+        labelsZipEntry = DIR + "BirdNET+_Geomodel_V3.0.5_Global_14K_Labels.txt",
+        modelSha256 = "e8733bc88abc95571f490659a2cac517c348f3591cad207fe622114d9db8122b",
+        labelsSha256 = "7997f12f1814741a681d317e3dbdc8eb1f6bee9410c277bd3ae8c393f300571b",
+        license = "Apache 2.0",
+        sizeBytes = 111_195_158L, // the zip; 7.7 MB + 0.7 MB stay on disk
+        sampleRateHz = 0, // unused — input is [lat, lon, week]
         windowMs = 0L, // unused — single inference per recording
-        labelsFormat = LabelsFormat.BirdNetUnderscore,
+        labelsFormat = LabelsFormat.BirdNetUnderscore, // unused — BirdNetGeoModel parses the TSV itself
         hidden = true,
     )
 }

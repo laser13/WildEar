@@ -21,7 +21,14 @@ class BirdNetV3TfliteModelTest {
             this.allowDelegate = allowDelegate
             return object : InterpreterApi {
                 override val outputTensorCount = 2
-                override fun getOutputShape(index: Int) = if (index == 0) intArrayOf(1, 1280) else intArrayOf(1, scores.size)
+                override fun getOutputShape(index: Int) = if (index == 0) {
+                    intArrayOf(
+                        1,
+                        1280
+                    )
+                } else {
+                    intArrayOf(1, scores.size)
+                }
                 override fun run(input: Any, output: Any) = error("multi-output model")
                 override fun runForMultipleOutputs(input: Any, outputs: Map<Int, Any>) {
                     @Suppress("UNCHECKED_CAST")

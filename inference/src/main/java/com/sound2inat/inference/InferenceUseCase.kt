@@ -38,7 +38,7 @@ class DefaultInferenceUseCase(
     private val modelManager: ModelManager,
     private val settings: InferenceSettings,
     private val yamNetGate: YamNetGate?,
-    private val birdNetMeta: BirdNetMetaModel?,
+    private val birdNetMeta: BirdNetGeoModel?,
 ) : InferenceUseCase {
 
     // Perch runs via its own PerchAnalysisJob; exclude it here to avoid double-run.
@@ -89,7 +89,7 @@ internal class ProductionInferenceJob(
     private val modelManager: ModelManager,
     private val settings: InferenceSettings,
     private val yamNetGate: YamNetGate?,
-    birdNetMeta: BirdNetMetaModel?,
+    birdNetMeta: BirdNetGeoModel?,
 ) : InferenceJob {
 
     private val geoPriors = BirdNetGeoPriors(birdNetMeta, settings)

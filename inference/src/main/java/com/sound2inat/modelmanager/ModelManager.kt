@@ -160,18 +160,22 @@ open class ModelManager(
             val counting = CountingStream(body.byteStream()) { read ->
                 onProgress((read.toFloat() / total).coerceIn(0f, 1f))
             }
-            val found = HashSet<String>()
-            ZipInputStream(counting).use { zip ->
-                while (true) {
-                    val entry = zip.nextEntry ?: break
-                    val target = targets[entry.name] ?: continue
-                    FileOutputStream(target).use { out -> zip.copyTo(out, BUF_SIZE) }
-                    found += entry.name
-                }
-            }
+            val found = ZipInputStream(counting).use { copyEntries(it, targets) }
             val missing = targets.keys - found
             require(missing.isEmpty()) { "Zip at $url has no entries $missing" }
         }
+    }
+
+    /** Copies the wanted entries out of [zip]; returns the names it found. */
+    private fun copyEntries(zip: ZipInputStream, targets: Map<String, File>): Set<String> {
+        val found = HashSet<String>()
+        while (true) {
+            val entry = zip.nextEntry ?: break
+            val target = targets[entry.name] ?: continue
+            FileOutputStream(target).use { out -> zip.copyTo(out, BUF_SIZE) }
+            found += entry.name
+        }
+        return found
     }
 
     private class CountingStream(
@@ -183,7 +187,12 @@ open class ModelManager(
         override fun read(): Int = super.read().also { if (it >= 0) onRead(++count) }
 
         override fun read(b: ByteArray, off: Int, len: Int): Int =
-            super.read(b, off, len).also { n -> if (n > 0) { count += n; onRead(count) } }
+            super.read(b, off, len).also { n ->
+                if (n > 0) {
+                    count += n
+                    onRead(count)
+                }
+            }
     }
 
     private fun pumpStream(

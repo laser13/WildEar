@@ -4,7 +4,7 @@ import android.content.Context
 import com.sound2inat.app.data.Settings
 import com.sound2inat.app.data.SettingsInferenceAdapter
 import com.sound2inat.inference.BioacousticModel
-import com.sound2inat.inference.BirdNetMetaModel
+import com.sound2inat.inference.BirdNetGeoModel
 import com.sound2inat.inference.BirdNetTfliteModel
 import com.sound2inat.inference.DefaultInferenceUseCase
 import com.sound2inat.inference.InferenceUseCase
@@ -16,7 +16,7 @@ import com.sound2inat.inference.YamNetGate
 import com.sound2inat.inference.YamNetTfliteGate
 import com.sound2inat.location.FusedLocationProvider
 import com.sound2inat.location.LocationProvider
-import com.sound2inat.modelmanager.BirdNetMetaV24
+import com.sound2inat.modelmanager.BirdNetGeoV3
 import com.sound2inat.modelmanager.KnownModels
 import com.sound2inat.modelmanager.ModelDescriptor
 import com.sound2inat.modelmanager.ModelIds
@@ -50,7 +50,7 @@ object SwappableModule {
     ): ModelManager = ModelManager(
         ctx.filesDir,
         http,
-        hiddenDescriptors = listOf(YamNetV1.descriptor, BirdNetMetaV24.descriptor),
+        hiddenDescriptors = listOf(YamNetV1.descriptor, BirdNetGeoV3.descriptor),
     )
 
     /**
@@ -64,14 +64,14 @@ object SwappableModule {
     ): YamNetGate? = YamNetTfliteGate(factory, manager)
 
     /**
-     * BirdNET location/time meta-model. Returned as nullable so test modules
+     * BirdNET Geomodel V3 (area/week range filter). Returned as nullable so test modules
      * can replace with null to bypass regional rescaling in instrumented tests.
      */
     @Provides @Singleton
     fun provideBirdNetMeta(
         factory: InterpreterFactory,
         manager: ModelManager,
-    ): BirdNetMetaModel? = BirdNetMetaModel(factory, manager)
+    ): BirdNetGeoModel? = BirdNetGeoModel(factory, manager)
 
     @Provides @Singleton
     fun provideAudioSource(settings: Settings): AudioRecordSource =
@@ -113,7 +113,7 @@ object SwappableModule {
         modelManager: ModelManager,
         settings: Settings,
         yamNetGate: YamNetGate?,
-        birdNetMeta: BirdNetMetaModel?,
+        birdNetMeta: BirdNetGeoModel?,
     ): InferenceUseCase = DefaultInferenceUseCase(
         models = bioModels,
         descriptors = descriptors,

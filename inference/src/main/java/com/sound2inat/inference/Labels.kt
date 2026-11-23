@@ -17,15 +17,19 @@ object Labels {
      * read directly from `output[N]`.
      */
     fun load(file: File, format: LabelsFormat = LabelsFormat.BirdNetUnderscore): List<Label> =
-        if (format == LabelsFormat.BirdNetV3Csv) parseBirdNetV3(file.readLines()) else file.readLines()
-            .map { it.trim() }
-            .let { lines ->
-                when (format) {
-                    LabelsFormat.BirdNetUnderscore -> parseBirdNet(lines)
-                    LabelsFormat.PerchScientificName -> parsePerch(lines)
-                    LabelsFormat.BirdNetV3Csv -> error("handled above")
+        if (format == LabelsFormat.BirdNetV3Csv) {
+            parseBirdNetV3(file.readLines())
+        } else {
+            file.readLines()
+                .map { it.trim() }
+                .let { lines ->
+                    when (format) {
+                        LabelsFormat.BirdNetUnderscore -> parseBirdNet(lines)
+                        LabelsFormat.PerchScientificName -> parsePerch(lines)
+                        LabelsFormat.BirdNetV3Csv -> error("handled above")
+                    }
                 }
-            }
+        }
 
     /**
      * BirdNET v2.4: `Scientific name_Common Name`, no header. Blank lines
@@ -80,9 +84,15 @@ object Labels {
         while (i < line.length) {
             val c = line[i]
             when {
-                quoted && c == '"' && i + 1 < line.length && line[i + 1] == '"' -> { cur.append('"'); i++ }
+                quoted && c == '"' && i + 1 < line.length && line[i + 1] == '"' -> {
+                    cur.append('"')
+                    i++
+                }
                 c == '"' -> quoted = !quoted
-                c == ',' && !quoted -> { out += cur.toString(); cur.clear() }
+                c == ',' && !quoted -> {
+                    out += cur.toString()
+                    cur.clear()
+                }
                 else -> cur.append(c)
             }
             i++
