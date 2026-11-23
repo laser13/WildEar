@@ -94,4 +94,21 @@ class BirdNetV3TfliteModelTest {
         assertThat(factory.threads).isEqualTo(2)
         assertThat(factory.allowDelegate).isFalse()
     }
+
+    @Test
+    fun `reloading with an unchanged labels file does not parse it again`() = runTest {
+        val factory = FakeFactory(floatArrayOf(0.8f, 0f, 0f))
+        val m = BirdNetV3TfliteModel(factory)
+        val labels = labelsFile()
+        val modelFile = tmp.newFile("m2.tflite")
+        m.load(modelFile, labels)
+        val stamp = labels.lastModified()
+
+        // Same length and timestamp, different name: a re-parse would report "Erithacus xxxxxxxx".
+        labels.writeText(labels.readText().replace("Erithacus rubecula", "Erithacus xxxxxxxx"))
+        labels.setLastModified(stamp)
+        m.load(modelFile, labels)
+
+        assertThat(m.run().first().taxonScientificName).isEqualTo("Erithacus rubecula")
+    }
 }

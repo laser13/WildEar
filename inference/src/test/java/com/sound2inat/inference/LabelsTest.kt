@@ -30,4 +30,13 @@ class LabelsTest {
         assertThat(labels[1].commonName).isEqualTo("Robin, Large")
         assertThat(labels[2].isSpecies).isFalse()
     }
+
+    @Test
+    fun `human speech is not reported as a species`() {
+        val file = tmp.newFile("human.csv").apply {
+            writeText("ix,birdnet_id,scientific_name,common_name,taxon_group\n0,BN9,Homo sapiens,Human,Mammalia\n")
+        }
+
+        assertThat(Labels.load(file, LabelsFormat.BirdNetV3Csv).single().isSpecies).isFalse()
+    }
 }

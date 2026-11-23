@@ -123,6 +123,18 @@ open class ModelManager(
         labelsFile(descriptor).delete()
     }
 
+    /**
+     * Installs missing hidden companions (YAMNet, geomodel) when any [visible] model is
+     * already installed. Run at app start: the install-time companion pass is skipped
+     * when that download failed or the screen that started it was closed.
+     */
+    suspend fun ensureHiddenInstalled(visible: List<ModelDescriptor>) {
+        if (visible.none { stateFor(it) is ModelInstallState.Ready }) return
+        for (hidden in hiddenDescriptors) {
+            if (stateFor(hidden) !is ModelInstallState.Ready) install(hidden) { /* silent */ }
+        }
+    }
+
     /** Deletes the files of models the app no longer uses (e.g. after a model upgrade). */
     fun removeObsolete(ids: List<String>) {
         for (id in ids) {

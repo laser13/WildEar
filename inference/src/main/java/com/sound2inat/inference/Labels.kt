@@ -33,6 +33,9 @@ object Labels {
 
     private val NON_ORGANISM_GROUPS = setOf("Anthropogenic", "Geophony", "Music")
 
+    // People talking near the mic would otherwise become uploadable "Human" observations.
+    private val NOT_REPORTED_NAMES = setOf("Homo sapiens")
+
     /** BirdNET+ V3 labels CSV: one row per output neuron, in output order. */
     private fun parseBirdNetV3(lines: List<String>): List<Label> {
         val header = splitCsv(lines.first())
@@ -40,19 +43,24 @@ object Labels {
         val common = header.indexOf("common_name")
         val group = header.indexOf("taxon_group")
         require(sci >= 0 && common >= 0 && group >= 0) { "Not a BirdNET V3 labels CSV: $header" }
+        val needed = maxOf(sci, common, group) + 1 // skip the 36 translated-name columns
         return lines.drop(1).filter { it.isNotBlank() }.map { line ->
-            val f = splitCsv(line)
-            Label(f[sci], f[common].ifBlank { null }, isSpecies = f[group] !in NON_ORGANISM_GROUPS)
+            val f = splitCsv(line, needed)
+            Label(
+                f[sci],
+                f[common].ifBlank { null },
+                isSpecies = f[group] !in NON_ORGANISM_GROUPS && f[sci] !in NOT_REPORTED_NAMES,
+            )
         }
     }
 
     /** RFC 4180 field split for one line: quoted fields may hold commas and doubled quotes. */
-    private fun splitCsv(line: String): List<String> {
+    private fun splitCsv(line: String, limit: Int = Int.MAX_VALUE): List<String> {
         val out = ArrayList<String>()
         val cur = StringBuilder()
         var quoted = false
         var i = 0
-        while (i < line.length) {
+        while (i < line.length && out.size < limit) {
             val c = line[i]
             when {
                 quoted && c == '"' && i + 1 < line.length && line[i + 1] == '"' -> {
@@ -68,7 +76,7 @@ object Labels {
             }
             i++
         }
-        out += cur.toString()
+        if (out.size < limit) out += cur.toString()
         return out
     }
 }

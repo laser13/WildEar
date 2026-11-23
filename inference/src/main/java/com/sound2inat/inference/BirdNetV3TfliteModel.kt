@@ -32,13 +32,20 @@ class BirdNetV3TfliteModel(
 
     private var interp: InterpreterApi? = null
     private var labels: List<Label> = emptyList()
+
+    /** (path, length, mtime) of the parsed labels: every recording start reloads, the 8 MB CSV is parsed once. */
+    private var labelsKey: Triple<String, Long, Long>? = null
     private var scoresTensorIndex: Int = -1
 
     override suspend fun load(modelFile: File, labelsFile: File) {
         close()
         val i = factory.create(modelFile, threads, allowDelegate = false)
         interp = i
-        labels = Labels.load(labelsFile, LabelsFormat.BirdNetV3Csv)
+        val key = Triple(labelsFile.absolutePath, labelsFile.length(), labelsFile.lastModified())
+        if (key != labelsKey) {
+            labels = Labels.load(labelsFile, LabelsFormat.BirdNetV3Csv)
+            labelsKey = key
+        }
         scoresTensorIndex = (0 until i.outputTensorCount)
             .firstOrNull { idx -> i.getOutputShape(idx).contentEquals(intArrayOf(1, labels.size)) }
             ?: error("BirdNET V3 has no output tensor matching [1, ${labels.size}]")

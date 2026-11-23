@@ -220,4 +220,39 @@ class ModelManagerTest {
         assertThat(old.none { it.exists() }).isTrue()
         assertThat(keep.exists()).isTrue()
     }
+
+    @Test fun `ensureHiddenInstalled fetches a missing companion once a visible model is ready`() = runTest {
+        val vModel = ByteArray(32) { 1 }
+        val vLabels = "v".toByteArray()
+        val hModel = ByteArray(16) { 2 }
+        val hLabels = "h".toByteArray()
+        val visible = PerchV2.descriptor.copy(id = "vis", modelSha256 = sha256(vModel), labelsSha256 = sha256(vLabels))
+        val hidden = PerchV2.descriptor.copy(
+            id = "hid",
+            modelUrl = server.url("/hm").toString(),
+            labelsUrl = server.url("/hl").toString(),
+            modelSha256 = sha256(hModel),
+            labelsSha256 = sha256(hLabels),
+            hidden = true,
+        )
+        File(tmp.root, "models").mkdirs()
+        File(tmp.root, "models/vis.tflite").writeBytes(vModel)
+        File(tmp.root, "models/vis.labels.txt").writeBytes(vLabels)
+        server.enqueue(MockResponse().setBody(Buffer().write(hModel)))
+        server.enqueue(MockResponse().setBody(Buffer().write(hLabels)))
+        val mm = ModelManager(filesDir = tmp.root, http = OkHttpClient(), hiddenDescriptors = listOf(hidden))
+
+        mm.ensureHiddenInstalled(listOf(visible))
+
+        assertThat(mm.stateFor(hidden)).isInstanceOf(ModelInstallState.Ready::class.java)
+    }
+
+    @Test fun `ensureHiddenInstalled downloads nothing while no visible model is ready`() = runTest {
+        val hidden = PerchV2.descriptor.copy(id = "hid", modelUrl = server.url("/hm").toString(), hidden = true)
+        val mm = ModelManager(filesDir = tmp.root, http = OkHttpClient(), hiddenDescriptors = listOf(hidden))
+
+        mm.ensureHiddenInstalled(listOf(PerchV2.descriptor.copy(id = "vis")))
+
+        assertThat(server.requestCount).isEqualTo(0)
+    }
 }

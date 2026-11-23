@@ -55,7 +55,12 @@ object SwappableModule {
         ctx.filesDir,
         http,
         hiddenDescriptors = listOf(YamNetV1.descriptor, BirdNetGeoV3.descriptor),
-    ).also { mm -> applicationScope.launch(Dispatchers.IO) { mm.removeObsolete(ModelIds.LEGACY_BIRDNET_IDS) } }
+    ).also { mm ->
+        applicationScope.launch(Dispatchers.IO) {
+            mm.removeObsolete(ModelIds.LEGACY_BIRDNET_IDS)
+            mm.ensureHiddenInstalled(KnownModels)
+        }
+    }
 
     /**
      * YAMNet biological gate. Returned as nullable so [TestSwappableModule]
