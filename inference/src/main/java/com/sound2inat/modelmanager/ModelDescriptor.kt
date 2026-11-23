@@ -28,6 +28,12 @@ data class ModelDescriptor(
      * the user never picks directly.
      */
     val hidden: Boolean = false,
+    /**
+     * When both are set, [modelUrl] is a zip and the model and labels are these two
+     * entries of it, extracted in one download; the SHA-256s are the entries'.
+     */
+    val modelZipEntry: String? = null,
+    val labelsZipEntry: String? = null,
 )
 
 enum class LabelsFormat {

@@ -15,7 +15,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class ModelManagerTest {
     @get:Rule val tmp = TemporaryFolder()
@@ -124,5 +127,96 @@ class ModelManagerTest {
         assertThat(finalState).isInstanceOf(ModelInstallState.Ready::class.java)
         // Exactly one download: model + labels = 2 HTTP requests
         assertThat(server.requestCount).isEqualTo(2)
+    }
+
+    private fun zipOf(vararg entries: Pair<String, ByteArray>): ByteArray {
+        val bos = ByteArrayOutputStream()
+        ZipOutputStream(bos).use { z ->
+            for ((name, bytes) in entries) {
+                z.putNextEntry(ZipEntry(name))
+                z.write(bytes)
+                z.closeEntry()
+            }
+        }
+        return bos.toByteArray()
+    }
+
+    private fun zipDescriptor(modelBytes: ByteArray, labelBytes: ByteArray) = PerchV2.descriptor.copy(
+        id = "geo_test",
+        modelUrl = server.url("/geo.zip").toString(),
+        labelsUrl = server.url("/geo.zip").toString(),
+        modelZipEntry = "dir/m.tflite",
+        labelsZipEntry = "dir/l.txt",
+        modelSha256 = sha256(modelBytes),
+        labelsSha256 = sha256(labelBytes),
+        hidden = true,
+    )
+
+    @Test fun `zip descriptor extracts both entries from a single download`() = runTest {
+        val modelBytes = ByteArray(4096) { (it % 251).toByte() }
+        val labelBytes = "BN1\tA a\tAa\n".toByteArray()
+        val zip = zipOf("dir/junk.onnx" to ByteArray(2048) { 7 }, "dir/m.tflite" to modelBytes, "dir/l.txt" to labelBytes)
+        server.enqueue(MockResponse().setBody(Buffer().write(zip)))
+        val mm = ModelManager(filesDir = tmp.root, http = OkHttpClient())
+        val states = mutableListOf<ModelInstallState>()
+
+        mm.install(zipDescriptor(modelBytes, labelBytes)) { states += it }
+
+        val ready = states.last() as ModelInstallState.Ready
+        assertThat(ready.modelFile.readBytes()).isEqualTo(modelBytes)
+        assertThat(ready.labelsFile.readBytes()).isEqualTo(labelBytes)
+        assertThat(server.requestCount).isEqualTo(1)
+    }
+
+    @Test fun `zip without the labels entry fails and leaves nothing installed`() = runTest {
+        val modelBytes = ByteArray(512) { 3 }
+        val labelBytes = "x".toByteArray()
+        server.enqueue(MockResponse().setBody(Buffer().write(zipOf("dir/m.tflite" to modelBytes))))
+        val mm = ModelManager(filesDir = tmp.root, http = OkHttpClient())
+        val d = zipDescriptor(modelBytes, labelBytes)
+        val states = mutableListOf<ModelInstallState>()
+
+        mm.install(d) { states += it }
+
+        assertThat(states.last()).isInstanceOf(ModelInstallState.Failed::class.java)
+        assertThat(mm.stateFor(d)).isEqualTo(ModelInstallState.NotInstalled)
+        assertThat(File(tmp.root, "models").list()!!.filter { it.endsWith(".partial") }).isEmpty()
+    }
+
+    @Test fun `stateFor does not re-hash an unchanged verified file`() = runTest {
+        val modelBytes = ByteArray(256) { 1 }
+        val labelBytes = "A_a\n".toByteArray()
+        server.enqueue(MockResponse().setBody(Buffer().write(modelBytes)))
+        server.enqueue(MockResponse().setBody(Buffer().write(labelBytes)))
+        val d = PerchV2.descriptor.copy(
+            modelUrl = server.url("/m").toString(),
+            labelsUrl = server.url("/l").toString(),
+            modelSha256 = sha256(modelBytes),
+            labelsSha256 = sha256(labelBytes),
+        )
+        val mm = ModelManager(filesDir = tmp.root, http = OkHttpClient())
+        val ready = mm.install(d) {}.let { mm.stateFor(d) as ModelInstallState.Ready }
+        val stamp = ready.modelFile.lastModified()
+
+        // Same length and timestamp, different bytes: a re-hash would say NotInstalled.
+        ready.modelFile.writeBytes(ByteArray(256) { 2 })
+        ready.modelFile.setLastModified(stamp)
+        assertThat(mm.stateFor(d)).isInstanceOf(ModelInstallState.Ready::class.java)
+
+        ready.modelFile.writeBytes(ByteArray(10))
+        assertThat(mm.stateFor(d)).isEqualTo(ModelInstallState.NotInstalled)
+    }
+
+    @Test fun `removeObsolete deletes old model files`() {
+        val dir = File(tmp.root, "models").apply { mkdirs() }
+        val old = listOf("birdnet_v2_4.tflite", "birdnet_v2_4.labels.txt", "birdnet_v2_4.tflite.partial")
+            .map { File(dir, it).apply { writeText("x") } }
+        val keep = File(dir, "perch_v2.tflite").apply { writeText("x") }
+        val mm = ModelManager(filesDir = tmp.root, http = OkHttpClient())
+
+        mm.removeObsolete(listOf("birdnet_v2_4"))
+
+        assertThat(old.none { it.exists() }).isTrue()
+        assertThat(keep.exists()).isTrue()
     }
 }
