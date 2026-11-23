@@ -55,4 +55,11 @@ class ResamplerTest {
         assertThat(peak).isAtLeast(amp - 200)
         assertThat(peak).isAtMost(amp + 200)
     }
+
+    @Test
+    fun `float resample 48k to 32k gives 96000 samples for a 3 s window`() {
+        val out = Resampler.resample(FloatArray(144_000) { 0.5f }, 48_000, 32_000)
+        assertThat(out.size).isEqualTo(96_000)
+        assertThat(out.all { it == 0.5f }).isTrue()
+    }
 }

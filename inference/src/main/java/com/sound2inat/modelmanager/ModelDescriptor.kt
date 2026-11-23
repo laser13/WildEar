@@ -42,6 +42,9 @@ enum class LabelsFormat {
 
     /** Bare scientific names, one per line. First line may be a dataset tag. */
     PerchScientificName,
+
+    /** BirdNET+ V3 CSV: header row, quoted fields, `scientific_name`, `common_name`, `taxon_group`. */
+    BirdNetV3Csv,
 }
 
 object BirdNetV24 {
