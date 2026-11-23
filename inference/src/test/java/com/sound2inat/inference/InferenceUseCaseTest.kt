@@ -90,7 +90,7 @@ class InferenceUseCaseTest {
     private fun makeJob(
         model: BioacousticModel,
         settings: InferenceSettings,
-        descriptor: ModelDescriptor = com.sound2inat.modelmanager.BirdNetV24.descriptor.copy(
+        descriptor: ModelDescriptor = com.sound2inat.modelmanager.BirdNetV3.descriptor.copy(
             id = "fake_birdnet",
         ),
         modelManager: ModelManager = fakeModelManager(
@@ -165,7 +165,7 @@ class InferenceUseCaseTest {
     fun `no model installed returns InferenceOutcome Failure`() = runTest {
         val settings = fakeSettings()
         val model = fakeBioacousticModel { _, _ -> emptyList() }
-        val descriptor = com.sound2inat.modelmanager.BirdNetV24.descriptor.copy(id = "fake_birdnet")
+        val descriptor = com.sound2inat.modelmanager.BirdNetV3.descriptor.copy(id = "fake_birdnet")
         val notInstalledManager = object : ModelManager(tmp.newFolder("models_not_installed"), OkHttpClient()) {
             override suspend fun stateFor(d: ModelDescriptor): ModelInstallState =
                 ModelInstallState.NotInstalled

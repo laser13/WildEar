@@ -12,6 +12,7 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
+import java.util.zip.ZipInputStream
 
 open class ModelManager(
     private val filesDir: File,
@@ -24,10 +25,21 @@ open class ModelManager(
 
     private fun mutexFor(id: String): Mutex = installMutexes.computeIfAbsent(id) { Mutex() }
 
+    /** path → (length, lastModified, sha256) of files already hashed, so 170 MB isn't re-read per call. */
+    private val hashCache = ConcurrentHashMap<String, Triple<Long, Long, String>>()
+
+    private fun cachedSha256(file: File): String {
+        val key = file.absolutePath
+        val len = file.length()
+        val mtime = file.lastModified()
+        hashCache[key]?.let { (l, m, h) -> if (l == len && m == mtime) return h }
+        return sha256(file).also { hashCache[key] = Triple(len, mtime, it) }
+    }
+
     /**
-     * Reports whether the model is on disk and SHA-256-verified. SHA-256 over the
-     * 50 MB model file takes ~1 s; this method is `suspend` so callers always
-     * dispatch off Main.
+     * Reports whether the model is on disk and SHA-256-verified. Hashing a large
+     * model takes seconds, so it happens once per file version (length +
+     * timestamp); this method is `suspend` so callers always dispatch off Main.
      */
     open suspend fun stateFor(descriptor: ModelDescriptor): ModelInstallState =
         withContext(ioDispatcher) {
@@ -35,8 +47,8 @@ open class ModelManager(
             val l = labelsFile(descriptor)
             val bothExist = m.exists() && l.exists()
             val shaMatch = bothExist &&
-                sha256(m) == descriptor.modelSha256 &&
-                sha256(l) == descriptor.labelsSha256
+                cachedSha256(m) == descriptor.modelSha256 &&
+                cachedSha256(l) == descriptor.labelsSha256
             if (shaMatch) ModelInstallState.Ready(m, l) else ModelInstallState.NotInstalled
         }
 
@@ -55,17 +67,19 @@ open class ModelManager(
             }
             try {
                 emit(ModelInstallState.Downloading(0f))
-                val modelTmp = downloadTo(
-                    descriptor.modelUrl,
-                    partialFor(descriptor.id, "tflite"),
-                ) { p ->
-                    emit(ModelInstallState.Downloading(p * HALF))
-                }
-                val labelsTmp = downloadTo(
-                    descriptor.labelsUrl,
-                    partialFor(descriptor.id, "labels.txt"),
-                ) { p ->
-                    emit(ModelInstallState.Downloading(HALF + p * HALF))
+                val modelTmp = partialFor(descriptor.id, "tflite")
+                val labelsTmp = partialFor(descriptor.id, "labels.txt")
+                val modelEntry = descriptor.modelZipEntry
+                val labelsEntry = descriptor.labelsZipEntry
+                if (modelEntry != null && labelsEntry != null) {
+                    extractFromZip(descriptor.modelUrl, mapOf(modelEntry to modelTmp, labelsEntry to labelsTmp)) { p ->
+                        emit(ModelInstallState.Downloading(p))
+                    }
+                } else {
+                    downloadTo(descriptor.modelUrl, modelTmp) { p -> emit(ModelInstallState.Downloading(p * HALF)) }
+                    downloadTo(descriptor.labelsUrl, labelsTmp) { p ->
+                        emit(ModelInstallState.Downloading(HALF + p * HALF))
+                    }
                 }
                 emit(ModelInstallState.Verifying)
                 require(sha256(modelTmp) == descriptor.modelSha256) { "Model SHA-256 mismatch" }
@@ -109,6 +123,28 @@ open class ModelManager(
         labelsFile(descriptor).delete()
     }
 
+    /**
+     * Installs missing hidden companions (YAMNet, geomodel) when any [visible] model is
+     * already installed. Run at app start: the install-time companion pass is skipped
+     * when that download failed or the screen that started it was closed.
+     */
+    suspend fun ensureHiddenInstalled(visible: List<ModelDescriptor>) {
+        if (visible.none { stateFor(it) is ModelInstallState.Ready }) return
+        for (hidden in hiddenDescriptors) {
+            if (stateFor(hidden) !is ModelInstallState.Ready) install(hidden) { /* silent */ }
+        }
+    }
+
+    /** Deletes the files of models the app no longer uses (e.g. after a model upgrade). */
+    fun removeObsolete(ids: List<String>) {
+        for (id in ids) {
+            for (ext in listOf("tflite", "labels.txt")) {
+                File(dir, "$id.$ext").delete()
+                partialFor(id, ext).delete()
+            }
+        }
+    }
+
     private fun modelFile(d: ModelDescriptor) = File(dir, "${d.id}.tflite")
     private fun labelsFile(d: ModelDescriptor) = File(dir, "${d.id}.labels.txt")
     private fun partialFor(id: String, ext: String) = File(dir, "$id.$ext.partial")
@@ -124,6 +160,51 @@ open class ModelManager(
             }
         }
         return target
+    }
+
+    /** Streams the zip at [url] once, writing each wanted entry to its target file. */
+    private fun extractFromZip(url: String, targets: Map<String, File>, onProgress: (Float) -> Unit) {
+        val req = Request.Builder().url(url).build()
+        http.newCall(req).execute().use { resp ->
+            require(resp.isSuccessful) { "HTTP ${resp.code} for $url" }
+            val body = resp.body!!
+            val total = body.contentLength().coerceAtLeast(1L)
+            val counting = CountingStream(body.byteStream()) { read ->
+                onProgress((read.toFloat() / total).coerceIn(0f, 1f))
+            }
+            val found = ZipInputStream(counting).use { copyEntries(it, targets) }
+            val missing = targets.keys - found
+            require(missing.isEmpty()) { "Zip at $url has no entries $missing" }
+        }
+    }
+
+    /** Copies the wanted entries out of [zip]; returns the names it found. */
+    private fun copyEntries(zip: ZipInputStream, targets: Map<String, File>): Set<String> {
+        val found = HashSet<String>()
+        while (true) {
+            val entry = zip.nextEntry ?: break
+            val target = targets[entry.name] ?: continue
+            FileOutputStream(target).use { out -> zip.copyTo(out, BUF_SIZE) }
+            found += entry.name
+        }
+        return found
+    }
+
+    private class CountingStream(
+        private val src: InputStream,
+        private val onRead: (Long) -> Unit,
+    ) : java.io.FilterInputStream(src) {
+        private var count = 0L
+
+        override fun read(): Int = super.read().also { if (it >= 0) onRead(++count) }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int =
+            super.read(b, off, len).also { n ->
+                if (n > 0) {
+                    count += n
+                    onRead(count)
+                }
+            }
     }
 
     private fun pumpStream(

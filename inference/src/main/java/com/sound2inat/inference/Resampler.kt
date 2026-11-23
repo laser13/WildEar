@@ -32,4 +32,19 @@ object Resampler {
         }
         return out
     }
+
+    /** Same linear interpolation and output length as the 16-bit version, for normalised floats. */
+    fun resample(input: FloatArray, inRate: Int, outRate: Int): FloatArray {
+        require(inRate > 0 && outRate > 0) { "Sample rates must be positive" }
+        if (inRate == outRate || input.size < 2) return input
+        val ratio = inRate.toDouble() / outRate.toDouble()
+        val outLen = ((input.size - 1).toDouble() / ratio).toInt() + 1
+        return FloatArray(outLen) { i ->
+            val srcPos = i * ratio
+            val i0 = srcPos.toInt()
+            val i1 = (i0 + 1).coerceAtMost(input.size - 1)
+            val frac = (srcPos - i0).toFloat()
+            input[i0] + (input[i1] - input[i0]) * frac
+        }
+    }
 }

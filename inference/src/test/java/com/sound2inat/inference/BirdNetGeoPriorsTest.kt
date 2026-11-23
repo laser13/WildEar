@@ -28,14 +28,14 @@ class BirdNetGeoPriorsTest {
         assertThat(common.withPrior(priors)).isSameInstanceAs(common)
     }
 
-    /** Meta-model that rates its only species 0.02 (→ multiplier 1) and records the coordinates it got. */
+    /** Geomodel that rates its only species 0.5 (→ multiplier 1) and records the coordinates it got. */
     private class Harness(tmp: TemporaryFolder) {
         val seenInput = FloatArray(3) { Float.NaN }
-        val meta: BirdNetMetaModel
+        val meta: BirdNetGeoModel
 
         init {
             val modelFile = tmp.newFile("meta.tflite").apply { writeBytes(byteArrayOf(0)) }
-            val labelsFile = tmp.newFile("labels.txt").apply { writeText("Parus major_Great Tit") }
+            val labelsFile = tmp.newFile("labels.txt").apply { writeText("BN1\tParus major\tGreat Tit\n") }
             val factory = object : InterpreterFactory {
                 override fun create(m: File, threads: Int, allowDelegate: Boolean) = object : InterpreterApi {
                     override val outputTensorCount = 1
@@ -44,7 +44,7 @@ class BirdNetGeoPriorsTest {
                         @Suppress("UNCHECKED_CAST")
                         (input as Array<FloatArray>)[0].copyInto(seenInput)
                         @Suppress("UNCHECKED_CAST")
-                        (output as Array<FloatArray>)[0][0] = 0.02f
+                        (output as Array<FloatArray>)[0][0] = 0.5f
                     }
                     override fun runForMultipleOutputs(input: Any, outputs: Map<Int, Any>) = Unit
                     override fun close() = Unit
@@ -54,7 +54,7 @@ class BirdNetGeoPriorsTest {
                 override suspend fun stateFor(descriptor: ModelDescriptor) =
                     ModelInstallState.Ready(modelFile, labelsFile)
             }
-            meta = BirdNetMetaModel(factory, manager)
+            meta = BirdNetGeoModel(factory, manager)
         }
     }
 

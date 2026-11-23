@@ -7,7 +7,7 @@ import com.sound2inat.app.inference.InferenceQueue
 import com.sound2inat.inat.TaxonPhotoRepository
 import com.sound2inat.inference.RegionalStatus
 import com.sound2inat.inference.SourceStats
-import com.sound2inat.modelmanager.BirdNetV24
+import com.sound2inat.modelmanager.BirdNetV3
 import com.sound2inat.modelmanager.ModelInstallState
 import com.sound2inat.modelmanager.ModelManager
 import com.sound2inat.storage.DetectionDao
@@ -44,7 +44,7 @@ class HomeViewModel @Inject constructor(
 
     fun refreshModelState() {
         viewModelScope.launch {
-            readyState.value = modelManager.stateFor(BirdNetV24.descriptor) is ModelInstallState.Ready
+            readyState.value = modelManager.stateFor(BirdNetV3.descriptor) is ModelInstallState.Ready
         }
     }
 

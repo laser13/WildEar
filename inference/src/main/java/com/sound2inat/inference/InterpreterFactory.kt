@@ -14,7 +14,7 @@ import java.nio.channels.FileChannel
  * `org.tensorflow.lite.Interpreter`; tests substitute a fake.
  *
  * Pass [allowDelegate]=false for models that cannot use GPU/hardware acceleration
- * (e.g. models with dynamic-sized tensors like [BirdNetMetaModel]).
+ * (e.g. models with dynamic-sized tensors like [BirdNetGeoModel]).
  */
 interface InterpreterFactory {
     fun create(modelFile: File, threads: Int, allowDelegate: Boolean = true): InterpreterApi
@@ -53,7 +53,7 @@ class TfliteInterpreterFactory : InterpreterFactory {
             // Try GPU delegate when allowed — Adreno/Mali GPUs typically support a
             // wider set of TFLite ops than NNAPI drivers on mid-range devices, and
             // GPU is 2-5× faster than CPU+XNNPACK for large convolution models like
-            // BirdNET and Perch. Models with dynamic-sized tensors (BirdNetMetaModel)
+            // BirdNET and Perch. Models with dynamic-sized tensors (BirdNetGeoModel, BirdNET V3)
             // must pass allowDelegate=false — neither GPU nor NNAPI support them.
             var gpu: GpuDelegate? = null
             val interpreter = if (allowDelegate) {

@@ -3,6 +3,7 @@ package com.sound2inat.inat
 import com.sound2inat.audio.SpectrogramPalette
 import com.sound2inat.inference.SourceStats
 import com.sound2inat.modelmanager.KnownModels
+import com.sound2inat.modelmanager.ModelIds
 import com.sound2inat.storage.DetectionEntity
 import com.sound2inat.storage.DraftDao
 import com.sound2inat.storage.DraftStatus
@@ -475,7 +476,8 @@ class INatSubmitter(
     }
 
     private fun sourceDisplayName(id: String): String =
-        KnownModels.firstOrNull { it.id == id }?.displayName ?: id
+        KnownModels.firstOrNull { it.id == id }?.displayName
+            ?: if (id == ModelIds.LEGACY_BIRDNET) "BirdNET v2.4" else id
 
     private fun identificationComment(det: DetectionEntity): String {
         val stats = SourceStats.decodeConfidenceOnly(det.sources)
