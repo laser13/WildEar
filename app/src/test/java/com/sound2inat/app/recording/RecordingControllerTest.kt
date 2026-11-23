@@ -66,6 +66,7 @@ class RecordingControllerTest {
         applicationScope: CoroutineScope = CoroutineScope(SupervisorJob() + dispatcher),
         minWindows: Int = 1,
         regionFilter: RegionFilter? = null,
+        geoPriors: (suspend (Double?, Double?, Long) -> Map<String, Float>?)? = null,
     ): DefaultRecordingController = DefaultRecordingController(
         applicationScope = applicationScope,
         recorder = recorder,
@@ -77,6 +78,7 @@ class RecordingControllerTest {
         minWindows = flowOf(minWindows),
         regionFilter = regionFilter,
         regionFilterEnabled = flowOf(regionFilter != null),
+        geoPriors = geoPriors,
         nowMs = nowMs,
         ioDispatcher = dispatcher,
     )
@@ -300,6 +302,71 @@ class RecordingControllerTest {
             ctrl.cancel()
             runCurrent()
         }
+    }
+
+    @Test
+    fun `a species the area rules out is neither shown live nor saved`() = runTest(dispatcher) {
+        val engine = FakeLiveEngine()
+        val ctrl = build(
+            engineFactory = LiveInferenceEngineFactory { engine },
+            geoPriors = { _, _, _ -> mapOf("Turdus merula" to 1f) },
+        )
+        ctrl.start()
+        runCurrent()
+        engine.emit(WindowPrediction(0L, 3000L, "Spinus tristis", "American Goldfinch", 0.9f, "birdnet_v2_4"))
+        engine.emit(WindowPrediction(0L, 3000L, "Turdus merula", "Blackbird", 0.8f, "birdnet_v2_4"))
+        runCurrent()
+        assertThat(liveDetections(ctrl).map { it.scientificName }).containsExactly("Turdus merula")
+        ctrl.stop()
+        runCurrent()
+        assertThat(detectionDao.inserted.map { it.taxonScientificName }).containsExactly("Turdus merula")
+    }
+
+    @Test
+    fun `area priors from the GPS fix replace those of the last known place`() = runTest(dispatcher) {
+        val engine = FakeLiveEngine()
+        val ctrl = build(
+            location = DelayedLocation(8_000L, Fix(35.1, 33.4, 5f, 1L)),
+            engineFactory = LiveInferenceEngineFactory { engine },
+            geoPriors = { lat, _, _ -> if (lat == null) mapOf("Turdus merula" to 1f) else mapOf("Parus major" to 1f) },
+        )
+        ctrl.start()
+        runCurrent()
+        try {
+            engine.emit(WindowPrediction(0L, 3000L, "Parus major", "Great Tit", 0.8f, "birdnet_v2_4"))
+            runCurrent()
+            assertThat(liveDetections(ctrl)).isEmpty()
+            advanceTimeBy(8_001L)
+            engine.emit(WindowPrediction(9000L, 12000L, "Parus major", "Great Tit", 0.8f, "birdnet_v2_4"))
+            runCurrent()
+            assertThat(liveDetections(ctrl).map { it.scientificName }).containsExactly("Parus major")
+        } finally {
+            ctrl.cancel()
+            runCurrent()
+        }
+    }
+
+    @Test
+    fun `stop saves the regional status found during the recording`() = runTest(dispatcher) {
+        val engine = FakeLiveEngine()
+        val lookup = object : RegionLookup {
+            override suspend fun getPlaceIds(lat: Double, lon: Double) = listOf(1L)
+            override suspend fun checkInPlaces(scientificName: String, placeIds: List<Long>) = false
+            override suspend fun checkNear(scientificName: String, lat: Double, lon: Double, radiusKm: Int) = false
+        }
+        val ctrl = build(
+            engineFactory = LiveInferenceEngineFactory { engine },
+            regionFilter = RegionFilter(lookup, nowMs = { 0L }),
+        )
+        ctrl.start()
+        runCurrent()
+        engine.emit(WindowPrediction(0L, 3000L, "Turdus merula", "Blackbird", 0.8f, "birdnet_v2_4"))
+        runCurrent()
+        val shown = liveDetections(ctrl).single().regionalStatus
+        ctrl.stop()
+        runCurrent()
+        assertThat(shown).isNotNull()
+        assertThat(detectionDao.inserted.single().regionalStatus).isEqualTo(shown!!.name)
     }
 
     private fun liveDetections(ctrl: DefaultRecordingController) =

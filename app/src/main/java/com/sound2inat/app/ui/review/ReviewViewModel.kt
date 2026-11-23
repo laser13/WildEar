@@ -1193,6 +1193,7 @@ class ReviewViewModel(
                         }
                     }
                 }
+                saveRegionalStatuses(rows)
                 Log.d("ReviewVM", "launchAnnotation: complete, updating state with ${annotatedStatuses.size} statuses")
                 _state.update { s ->
                     s.copy(
@@ -1208,6 +1209,26 @@ class ReviewViewModel(
                 )
                 throw e
             }
+        }
+    }
+
+    /**
+     * Stores the looked-up statuses so Home (which reads the database) sees them too —
+     * drafts finished live never pass through the inference queue that otherwise saves them.
+     * Best-effort. The write re-emits the same species set, which does not re-trigger annotation.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun saveRegionalStatuses(rows: List<SpeciesRow>) {
+        val resolved = rows.mapNotNull { r ->
+            annotatedStatuses[r.taxonScientificName]?.let { r.taxonScientificName to it }
+        }.toMap()
+        if (resolved.isEmpty()) return
+        try {
+            repo.updateRegionalStatuses(draftId, resolved)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("ReviewVM", "could not save regional statuses for $draftId", e)
         }
     }
 
