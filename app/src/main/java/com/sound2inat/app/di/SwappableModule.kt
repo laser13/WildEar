@@ -5,7 +5,7 @@ import com.sound2inat.app.data.Settings
 import com.sound2inat.app.data.SettingsInferenceAdapter
 import com.sound2inat.inference.BioacousticModel
 import com.sound2inat.inference.BirdNetGeoModel
-import com.sound2inat.inference.BirdNetTfliteModel
+import com.sound2inat.inference.BirdNetV3TfliteModel
 import com.sound2inat.inference.DefaultInferenceUseCase
 import com.sound2inat.inference.InferenceUseCase
 import com.sound2inat.inference.InterpreterFactory
@@ -31,7 +31,10 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import javax.inject.Singleton
 
@@ -47,11 +50,12 @@ object SwappableModule {
     fun provideModelManager(
         @ApplicationContext ctx: Context,
         http: OkHttpClient,
+        applicationScope: CoroutineScope,
     ): ModelManager = ModelManager(
         ctx.filesDir,
         http,
         hiddenDescriptors = listOf(YamNetV1.descriptor, BirdNetGeoV3.descriptor),
-    )
+    ).also { mm -> applicationScope.launch(Dispatchers.IO) { mm.removeObsolete(ModelIds.LEGACY_BIRDNET_IDS) } }
 
     /**
      * YAMNet biological gate. Returned as nullable so [TestSwappableModule]
@@ -93,7 +97,7 @@ object SwappableModule {
      */
     @Provides @Singleton
     fun provideBioacousticModels(factory: InterpreterFactory): List<BioacousticModel> =
-        listOf(BirdNetTfliteModel(factory), PerchTfliteModel(factory))
+        listOf(BirdNetV3TfliteModel(factory), PerchTfliteModel(factory))
 
     /** Descriptors paired (by [BioacousticModel.modelId]) with installed models. */
     @Provides @Singleton
@@ -141,7 +145,7 @@ object SwappableModule {
     ): LiveInferenceEngineFactory? = LiveInferenceEngineFactory { sampleRateHz ->
         val birdnet = bioModels.firstOrNull { it.modelId == ModelIds.BIRDNET }
             ?: return@LiveInferenceEngineFactory null
-        val state = modelManager.stateFor(com.sound2inat.modelmanager.BirdNetV24.descriptor)
+        val state = modelManager.stateFor(com.sound2inat.modelmanager.BirdNetV3.descriptor)
         val ready = state as? com.sound2inat.modelmanager.ModelInstallState.Ready
             ?: return@LiveInferenceEngineFactory null
         runCatching { birdnet.load(ready.modelFile, ready.labelsFile) }

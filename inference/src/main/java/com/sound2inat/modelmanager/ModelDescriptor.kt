@@ -37,9 +37,6 @@ data class ModelDescriptor(
 )
 
 enum class LabelsFormat {
-    /** `Genus species_Common name` — BirdNET v2.4 style. */
-    BirdNetUnderscore,
-
     /** Bare scientific names, one per line. First line may be a dataset tag. */
     PerchScientificName,
 
@@ -47,23 +44,26 @@ enum class LabelsFormat {
     BirdNetV3Csv,
 }
 
-object BirdNetV24 {
-    // Values frozen from docs/private/MODEL_SPIKE.md (2026-04-29).
+/**
+ * BirdNET+ V3.0.1 — Apache 2.0, 11 725 classes (birds plus insects, amphibians,
+ * mammals and a few non-organism sounds). Zenodo record 24362980.
+ */
+object BirdNetV3 {
+    private const val BASE = "https://zenodo.org/records/24362980/files/"
+
     val descriptor = ModelDescriptor(
         id = ModelIds.BIRDNET,
-        displayName = "BirdNET v2.4",
-        version = "2.4",
-        modelUrl = "https://github.com/woheller69/whoBIRD-TFlite/raw/master/" +
-            "BirdNET_GLOBAL_6K_V2.4_Model_FP32.tflite",
-        labelsUrl = "https://raw.githubusercontent.com/woheller69/whoBIRD/master/" +
-            "app/src/main/assets/labels_en_uk.txt",
-        modelSha256 = "55f3e4055b1a13bfa9a2452731d0d34f6a02d6b775a334362665892794165e4c",
-        labelsSha256 = "af05ad18573f6ecdd14b1e457ba9265043ad8b60ec273816660125c82690e693",
-        license = "CC BY-NC-SA 4.0 (weights); MIT (BirdNET-Analyzer code)",
-        sizeBytes = 51_726_412L,
-        sampleRateHz = 48_000,
+        displayName = "BirdNET+ V3.0",
+        version = "3.0.1",
+        modelUrl = BASE + "BirdNET%2B_V3.0_Global_12K_FP16.tflite?download=1",
+        labelsUrl = BASE + "BirdNET%2B_V3.0_Global_12K_Labels.csv?download=1",
+        modelSha256 = "5f6d77917dc461414469b3d6ef78df2ec3651c4268c384592eb47760d7354106",
+        labelsSha256 = "88d976477fac81127ac8ac4c215c37749d0a6537944112ea606d321317cb7640",
+        license = "Apache 2.0",
+        sizeBytes = 172_332_864L,
+        sampleRateHz = 32_000,
         windowMs = 3_000L,
-        labelsFormat = LabelsFormat.BirdNetUnderscore,
+        labelsFormat = LabelsFormat.BirdNetV3Csv,
     )
 }
 
@@ -80,7 +80,7 @@ object BirdNetV24 {
  * rate / window length.
  */
 val KnownModels: List<ModelDescriptor> by lazy {
-    listOf(BirdNetV24.descriptor, PerchV2.descriptor)
+    listOf(BirdNetV3.descriptor, PerchV2.descriptor)
 }
 
 object PerchV2 {
@@ -126,7 +126,7 @@ object BirdNetGeoV3 {
         sizeBytes = 111_195_158L, // the zip; 7.7 MB + 0.7 MB stay on disk
         sampleRateHz = 0, // unused — input is [lat, lon, week]
         windowMs = 0L, // unused — single inference per recording
-        labelsFormat = LabelsFormat.BirdNetUnderscore, // unused — BirdNetGeoModel parses the TSV itself
+        labelsFormat = LabelsFormat.PerchScientificName, // unused — BirdNetGeoModel parses the TSV itself
         hidden = true,
     )
 }
@@ -160,7 +160,7 @@ object YamNetV1 {
         sizeBytes = 4_126_810L,
         sampleRateHz = 16_000,
         windowMs = 975L,
-        labelsFormat = LabelsFormat.BirdNetUnderscore, // unused — gate parses CSV directly
+        labelsFormat = LabelsFormat.PerchScientificName, // unused — gate parses CSV directly
         hidden = true,
     )
 }

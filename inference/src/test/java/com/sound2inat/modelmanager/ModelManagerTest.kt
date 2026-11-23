@@ -39,7 +39,7 @@ class ModelManagerTest {
         server.enqueue(MockResponse().setBody(Buffer().write(modelBytes)))
         server.enqueue(MockResponse().setBody(Buffer().write(labelBytes)))
 
-        val descriptor = BirdNetV24.descriptor.copy(
+        val descriptor = BirdNetV3.descriptor.copy(
             modelUrl = server.url("/m.tflite").toString(),
             labelsUrl = server.url("/labels.txt").toString(),
             modelSha256 = sha256(modelBytes),
@@ -57,7 +57,7 @@ class ModelManagerTest {
     @Test fun `wrong checksum results in Failed and no installed file`() = runTest {
         server.enqueue(MockResponse().setBody(Buffer().write(ByteArray(10))))
         server.enqueue(MockResponse().setBody(Buffer().write(ByteArray(10))))
-        val descriptor = BirdNetV24.descriptor.copy(
+        val descriptor = BirdNetV3.descriptor.copy(
             modelUrl = server.url("/m.tflite").toString(),
             labelsUrl = server.url("/labels.txt").toString(),
             modelSha256 = "deadbeef",
@@ -67,7 +67,7 @@ class ModelManagerTest {
         val states = mutableListOf<ModelInstallState>()
         mm.install(descriptor) { states += it }
         assertThat(states.last()).isInstanceOf(ModelInstallState.Failed::class.java)
-        assertThat(File(tmp.root, "models/birdnet_v2_4.tflite").exists()).isFalse()
+        assertThat(File(tmp.root, "models/${ModelIds.BIRDNET}.tflite").exists()).isFalse()
     }
 
     @Test fun `stateFor returns Ready when both files exist with matching SHAs`() = runTest {
@@ -76,7 +76,7 @@ class ModelManagerTest {
         server.enqueue(MockResponse().setBody(Buffer().write(modelBytes)))
         server.enqueue(MockResponse().setBody(Buffer().write(labelBytes)))
 
-        val descriptor = BirdNetV24.descriptor.copy(
+        val descriptor = BirdNetV3.descriptor.copy(
             modelUrl = server.url("/m").toString(),
             labelsUrl = server.url("/l").toString(),
             modelSha256 = sha256(modelBytes),
@@ -108,7 +108,7 @@ class ModelManagerTest {
         )
         server.enqueue(MockResponse().setBody(Buffer().write(labelBytes)))
 
-        val descriptor = BirdNetV24.descriptor.copy(
+        val descriptor = BirdNetV3.descriptor.copy(
             modelUrl = server.url("/m.tflite").toString(),
             labelsUrl = server.url("/labels.txt").toString(),
             modelSha256 = sha256(modelBytes),

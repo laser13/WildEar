@@ -471,7 +471,7 @@ class DefaultRecordingController(
         const val DEFAULT_MIN_CONFIDENCE = 0.25f
         const val DEFAULT_REGION_RADIUS_KM = 200
         const val LIVE_MODEL_ID = ModelIds.BIRDNET
-        const val LIVE_MODEL_VERSION = "2.4"
+        const val LIVE_MODEL_VERSION = "3.0.1"
         private const val TAG = "RecordingController"
     }
 }

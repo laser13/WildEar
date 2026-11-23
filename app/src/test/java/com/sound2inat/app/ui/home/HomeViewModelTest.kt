@@ -5,7 +5,7 @@ import com.google.common.truth.Truth.assertThat
 import com.sound2inat.app.data.Settings
 import com.sound2inat.app.inference.InferenceQueue
 import com.sound2inat.inat.TaxonPhotoRepository
-import com.sound2inat.modelmanager.BirdNetV24
+import com.sound2inat.modelmanager.BirdNetV3
 import com.sound2inat.modelmanager.ModelInstallState
 import com.sound2inat.modelmanager.ModelManager
 import com.sound2inat.storage.DetectionDao
@@ -53,7 +53,7 @@ class HomeViewModelTest {
         every { repo.observeAll() } returns flowOf(drafts)
 
         val modelManager = mockk<ModelManager>(relaxed = true)
-        coEvery { modelManager.stateFor(BirdNetV24.descriptor) } returns
+        coEvery { modelManager.stateFor(BirdNetV3.descriptor) } returns
             if (modelReady) {
                 ModelInstallState.Ready(java.io.File("/m"), java.io.File("/l"))
             } else {
@@ -129,7 +129,7 @@ class HomeViewModelTest {
         val repo = mockk<DraftRepository>(relaxed = true)
         every { repo.observeAll() } returns flowOf(emptyList())
         val modelManager = mockk<ModelManager>(relaxed = true)
-        coEvery { modelManager.stateFor(BirdNetV24.descriptor) } returns ModelInstallState.NotInstalled
+        coEvery { modelManager.stateFor(BirdNetV3.descriptor) } returns ModelInstallState.NotInstalled
         val detectionDao = mockk<DetectionDao>(relaxed = true)
         every { detectionDao.observeCountsByDraft() } returns flowOf(emptyList<DraftDetectionCount>())
         every { detectionDao.observeForDraft("d1") } returns flowOf(

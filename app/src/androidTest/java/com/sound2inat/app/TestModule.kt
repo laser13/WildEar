@@ -12,7 +12,7 @@ import com.sound2inat.inference.WindowPrediction
 import com.sound2inat.inference.YamNetGate
 import com.sound2inat.location.Fix
 import com.sound2inat.location.LocationProvider
-import com.sound2inat.modelmanager.BirdNetV24
+import com.sound2inat.modelmanager.BirdNetV3
 import com.sound2inat.modelmanager.ModelDescriptor
 import com.sound2inat.modelmanager.ModelInstallState
 import com.sound2inat.modelmanager.ModelManager
@@ -60,7 +60,7 @@ object TestSwappableModule {
         // Mirror the fake model's id so ProductionInferenceJob can pair them
         // up; everything else (urls, sha) is irrelevant because FakeModelManager
         // overrides stateFor() to always report Ready.
-        listOf(BirdNetV24.descriptor.copy(id = "fake_birdnet"))
+        listOf(BirdNetV3.descriptor.copy(id = "fake_birdnet"))
 
     @Provides @Singleton
     fun provideModelManager(http: OkHttpClient): ModelManager =

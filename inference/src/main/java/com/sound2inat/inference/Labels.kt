@@ -16,39 +16,10 @@ object Labels {
      * order must match the model's output tensor order — index N here is
      * read directly from `output[N]`.
      */
-    fun load(file: File, format: LabelsFormat = LabelsFormat.BirdNetUnderscore): List<Label> =
-        if (format == LabelsFormat.BirdNetV3Csv) {
-            parseBirdNetV3(file.readLines())
-        } else {
-            file.readLines()
-                .map { it.trim() }
-                .let { lines ->
-                    when (format) {
-                        LabelsFormat.BirdNetUnderscore -> parseBirdNet(lines)
-                        LabelsFormat.PerchScientificName -> parsePerch(lines)
-                        LabelsFormat.BirdNetV3Csv -> error("handled above")
-                    }
-                }
-        }
-
-    /**
-     * BirdNET v2.4: `Scientific name_Common Name`, no header. Blank lines
-     * are dropped (positional indexing happens after the drop because the
-     * file ships without blanks anyway).
-     */
-    private fun parseBirdNet(lines: List<String>): List<Label> = lines
-        .filter { it.isNotEmpty() }
-        .map { line ->
-            val sep = line.indexOf('_')
-            if (sep < 0) {
-                Label(line, null)
-            } else {
-                Label(
-                    scientificName = line.substring(0, sep),
-                    commonName = line.substring(sep + 1).ifBlank { null },
-                )
-            }
-        }
+    fun load(file: File, format: LabelsFormat): List<Label> = when (format) {
+        LabelsFormat.BirdNetV3Csv -> parseBirdNetV3(file.readLines())
+        LabelsFormat.PerchScientificName -> parsePerch(file.readLines().map { it.trim() })
+    }
 
     /**
      * Perch v2: bare scientific name per row. Row 0 is a CSV header/dataset

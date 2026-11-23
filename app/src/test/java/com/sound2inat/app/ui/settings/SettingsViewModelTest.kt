@@ -1,7 +1,7 @@
 package com.sound2inat.app.ui.settings
 
 import com.google.common.truth.Truth.assertThat
-import com.sound2inat.modelmanager.BirdNetV24
+import com.sound2inat.modelmanager.BirdNetV3
 import com.sound2inat.modelmanager.ModelDescriptor
 import com.sound2inat.modelmanager.ModelInstallState
 import kotlinx.coroutines.CoroutineScope
@@ -14,7 +14,7 @@ import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {
-    private val descriptor = BirdNetV24.descriptor
+    private val descriptor = BirdNetV3.descriptor
 
     private fun firstSection(vm: SettingsViewModel): ModelSection =
         vm.state.value.sections.first { it.modelId == descriptor.id }

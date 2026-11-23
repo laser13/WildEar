@@ -90,7 +90,7 @@ internal fun SpeciesDetailsSheet(
                 Spacer(Modifier.height(12.dp))
             }
 
-            val birdnetConf = row.confidenceBySource[ModelIds.BIRDNET]
+            val birdnetConf = row.confidenceBySource[ModelIds.BIRDNET] ?: row.confidenceBySource[ModelIds.LEGACY_BIRDNET]
             val perchConf = row.confidenceBySource[ModelIds.PERCH]
 
             if (birdnetConf != null) {
