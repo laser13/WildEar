@@ -57,6 +57,32 @@ class ClipPreviewTest {
     }
 
     @Test
+    fun `hint asks to tick a species when nothing is ticked`() {
+        val state = ReviewUiState(draftId = "d", durationMs = 120_000L, species = listOf(row(1, selected = false)))
+
+        assertThat(state.clipHint()).isEqualTo(ClipHint.TICK_A_SPECIES)
+    }
+
+    @Test
+    fun `hint says everything ticked is uploaded`() {
+        val state = ReviewUiState(
+            draftId = "d",
+            durationMs = 120_000L,
+            species = listOf(row(1), row(2, selected = false)),
+            inatObservations = listOf(InatObsEntry("Species 1", observationId = 5L, url = "https://inat/5")),
+        )
+
+        assertThat(state.clipHint()).isEqualTo(ClipHint.ALL_UPLOADED)
+    }
+
+    @Test
+    fun `no hint while clips are previewed`() {
+        val state = ReviewUiState(draftId = "d", durationMs = 120_000L, species = listOf(row(1)))
+
+        assertThat(state.clipHint()).isNull()
+    }
+
+    @Test
     fun `no preview when nothing is ticked`() {
         val state = ReviewUiState(draftId = "d", durationMs = 120_000L, species = listOf(row(1, selected = false)))
 

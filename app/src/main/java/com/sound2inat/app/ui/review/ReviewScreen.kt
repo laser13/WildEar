@@ -340,7 +340,11 @@ private fun ReviewPage(
                     )
                     // The row keeps its height when empty: ticking the first species must not push the list down.
                     Box(Modifier.heightIn(min = CLIP_ROW_MIN_HEIGHT_DP.dp), contentAlignment = Alignment.CenterStart) {
-                        if (clipPreview != null) UploadClipChips(clipPreview.clips, onPlay = vm::playClip)
+                        if (clipPreview != null) {
+                            UploadClipChips(clipPreview.clips, onPlay = vm::playClip)
+                        } else {
+                            ClipRowHint(state.clipHint())
+                        }
                     }
                 }
                 item {
@@ -1054,6 +1058,22 @@ private const val DELETE_TOUCH_DP = 48
 private const val CLIP_ROW_MIN_HEIGHT_DP = 48
 private const val PLAY_BUTTON_DP = 44
 private const val OVERLAY_ALPHA = 0.7f
+
+/** Says why the clip row is empty: nothing ticked yet, or everything ticked is already uploaded. */
+@Composable
+private fun ClipRowHint(hint: ClipHint?) {
+    val text = when (hint) {
+        ClipHint.TICK_A_SPECIES -> R.string.review_clips_hint_tick
+        ClipHint.ALL_UPLOADED -> R.string.review_clips_hint_all_uploaded
+        null -> return
+    }
+    Text(
+        stringResource(text),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp),
+    )
+}
 
 /** The exact clips the upload will send for the focused species; tapping one plays just that clip. */
 @Composable
