@@ -15,6 +15,7 @@ import com.sound2inat.app.inference.QueuedJob
 import com.sound2inat.audio.SpectrogramDisplayPlane
 import com.sound2inat.audio.SpectrogramPalette
 import com.sound2inat.audio.SpectrogramPreview
+import com.sound2inat.inat.ClipRange
 import com.sound2inat.inat.INatSubmitter
 import com.sound2inat.inat.INaturalistClient
 import com.sound2inat.inat.ObservationDetail
@@ -218,6 +219,9 @@ class ReviewViewModel(
     val highlight: StateFlow<Long?> = _highlight.asStateFlow()
 
     private var highlightJob: Job? = null
+
+    /** Pauses the player at the end of the clip started by [playClip]; any manual control cancels it. */
+    private var clipJob: Job? = null
 
     /**
      * Long-lived cache `taxonScientificName → photoUrl`. Survives Room
@@ -477,6 +481,7 @@ class ReviewViewModel(
     }
 
     fun toggle(detectionId: Long, selected: Boolean) {
+        if (selected) _state.update { it.copy(clipFocusId = detectionId) }
         scope.launch { repo.setSelection(detectionId, selected) }
     }
 
@@ -1058,6 +1063,7 @@ class ReviewViewModel(
         requireNotNull(_state.value.audioPath) { "Audio file is missing" }
 
     fun play() {
+        clipJob?.cancel()
         scope.launch {
             val path = try {
                 currentProfileAudioPath()
@@ -1068,8 +1074,28 @@ class ReviewViewModel(
             player.start(path)
         }
     }
-    fun pause() { player.pause() }
-    fun seekTo(ms: Long) { player.seekTo(ms) }
+    fun pause() {
+        clipJob?.cancel()
+        player.pause()
+    }
+
+    fun seekTo(ms: Long) {
+        clipJob?.cancel()
+        player.seekTo(ms)
+    }
+
+    /** Plays [clip] alone: starts at its beginning and pauses at its end. */
+    fun playClip(clip: ClipRange) {
+        clipJob?.cancel()
+        val path = _state.value.audioPath ?: return
+        player.start(path, fromMs = clip.startMs)
+        clipJob = scope.launch {
+            // The player seeks asynchronously: a stale position past the end must not stop the clip at once.
+            player.position.first { it in clip.startMs until clip.endMs }
+            player.position.first { it >= clip.endMs }
+            player.pause()
+        }
+    }
 
     /**
      * Sets [_highlight] to [id] and auto-clears it after [HighlightDurationMs] ms.
@@ -1097,7 +1123,7 @@ class ReviewViewModel(
         val row = _state.value.species.firstOrNull {
             it.taxonScientificName == prediction.taxonScientificName
         } ?: return
-        player.seekTo(prediction.startMs)
+        seekTo(prediction.startMs)
         highlight(row.detectionId)
     }
 

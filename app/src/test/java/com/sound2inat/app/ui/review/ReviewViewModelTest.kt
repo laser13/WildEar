@@ -8,6 +8,7 @@ import com.sound2inat.audio.SpectrogramDisplayPlane
 import com.sound2inat.audio.SpectrogramPalette
 import com.sound2inat.audio.SpectrogramPreview
 import com.sound2inat.audio.WavWriter
+import com.sound2inat.inat.ClipRange
 import com.sound2inat.inat.RegionFilter
 import com.sound2inat.inat.RegionLookup
 import com.sound2inat.inat.RegionalStatusRepository
@@ -305,6 +306,89 @@ class ReviewViewModelTest {
 
         assertThat(player.seekToMs).isEqualTo(12_345L)
         assertThat(player.position.value).isEqualTo(12_345L)
+    }
+
+    private fun TestScope.clipVm(player: FakeAudioPlayer): ReviewViewModel {
+        val draftDao = FakeDraftDao().apply {
+            insert(draftFor("dclip", status = DraftStatus.PENDING_REVIEW))
+        }
+        val detectionDao = FakeDetectionDao().apply {
+            insertAll(
+                listOf(
+                    DetectionEntity(
+                        id = 5L,
+                        draftId = "dclip",
+                        taxonScientificName = "Corvus cornix",
+                        taxonCommonName = null,
+                        maxConfidence = 0.9f,
+                        detectedWindows = 1,
+                        firstSeenMs = 0L,
+                        lastSeenMs = 3_000L,
+                        isSelectedByUser = false,
+                    ),
+                ),
+            )
+        }
+        val repo = repo(draftDao, detectionDao)
+        return ReviewViewModel(
+            draftId = "dclip",
+            repo = repo,
+            player = player,
+            inference = noopInference(),
+            queue = makeQueue(draftRepo = repo),
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+            externalScope = backgroundScope,
+        )
+    }
+
+    @Test
+    fun `ticking a species focuses its clip preview`() = runTest(UnconfinedTestDispatcher()) {
+        val vm = clipVm(FakeAudioPlayer())
+
+        vm.toggle(5L, selected = true)
+
+        assertThat(vm.state.value.clipFocusId).isEqualTo(5L)
+    }
+
+    @Test
+    fun `playClip starts at the clip start and pauses at its end`() = runTest(UnconfinedTestDispatcher()) {
+        val player = FakeAudioPlayer()
+        val vm = clipVm(player)
+
+        vm.playClip(ClipRange(59_000L, 64_000L))
+        assertThat(player.startedFromMs).isEqualTo(59_000L)
+        player.setPosition(59_000L)
+        player.setPosition(61_000L)
+        assertThat(player.pauseCount).isEqualTo(0)
+        player.setPosition(64_000L)
+        assertThat(player.pauseCount).isEqualTo(1)
+    }
+
+    @Test
+    fun `stale position past the clip end does not stop a new clip`() = runTest(UnconfinedTestDispatcher()) {
+        val player = FakeAudioPlayer()
+        val vm = clipVm(player)
+        player.setPosition(100_000L)
+
+        vm.playClip(ClipRange(59_000L, 64_000L))
+        assertThat(player.pauseCount).isEqualTo(0)
+        player.setPosition(60_000L)
+        player.setPosition(64_000L)
+        assertThat(player.pauseCount).isEqualTo(1)
+    }
+
+    @Test
+    fun `manual pause cancels clip mode`() = runTest(UnconfinedTestDispatcher()) {
+        val player = FakeAudioPlayer()
+        val vm = clipVm(player)
+
+        vm.playClip(ClipRange(59_000L, 64_000L))
+        player.setPosition(60_000L)
+        vm.pause()
+        vm.play()
+        player.setPosition(64_000L)
+
+        assertThat(player.pauseCount).isEqualTo(1)
     }
 
     @Test
@@ -2441,18 +2525,27 @@ private class FakeAudioPlayer : AudioPlayer {
     override val lastError: StateFlow<String?> = _err
 
     var startedPath: String? = null
+    var startedFromMs: Long? = null
     var paused = false
+    var pauseCount = 0
     var released = false
     var seekToMs: Long? = null
 
-    override fun start(path: String) {
+    /** Like the real player, [start] does not move [position] synchronously. */
+    override fun start(path: String, fromMs: Long?) {
         startedPath = path
+        startedFromMs = fromMs
         _playing.value = true
     }
 
     override fun pause() {
         paused = true
+        pauseCount++
         _playing.value = false
+    }
+
+    fun setPosition(ms: Long) {
+        _position.value = ms
     }
 
     override fun seekTo(ms: Long) {

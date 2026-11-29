@@ -1,5 +1,7 @@
 package com.sound2inat.app.ui.review
 
+import com.sound2inat.inat.ClipPlanner
+import com.sound2inat.inat.ClipRange
 import com.sound2inat.inat.ObservationDetail
 import com.sound2inat.inference.FragmentRange
 import com.sound2inat.inference.RegionalStatus
@@ -112,6 +114,8 @@ data class ReviewUiState(
      * BEFORE executing the side effect (before startActivity or showSnackbar).
      */
     val exportEffect: ReviewExportEffect? = null,
+    /** Species whose upload clips are previewed: the last one ticked (see [clipPreview]). */
+    val clipFocusId: Long? = null,
 ) {
     /**
      * [incompleteObservations] minus the species that the in-flight submission
@@ -131,6 +135,18 @@ data class ReviewUiState(
         } else {
             incompleteObservations
         }
+}
+
+/** The clips [com.sound2inat.inat.INatSubmitter] will upload for one ticked species. */
+data class ClipPreview(val detectionId: Long, val clips: List<ClipRange>)
+
+/** Focused species if still ticked, else the first ticked one; null when nothing is ticked. */
+fun ReviewUiState.clipPreview(): ClipPreview? {
+    val row = species.firstOrNull { it.isSelected && it.detectionId == clipFocusId }
+        ?: species.firstOrNull { it.isSelected }
+        ?: return null
+    val clips = ClipPlanner.plan(row.fragmentRanges, row.firstSeenMs, row.lastSeenMs, durationMs)
+    return ClipPreview(row.detectionId, clips)
 }
 
 sealed interface PlaybackState {

@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,6 +46,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -96,6 +99,7 @@ import com.sound2inat.app.ui.common.detectionCardColor
 import com.sound2inat.app.ui.formatDurationMs
 import com.sound2inat.app.ui.photos.rememberGalleryPicker
 import com.sound2inat.app.ui.theme.iNatGreen
+import com.sound2inat.inat.ClipRange
 import com.sound2inat.inat.INatWebLoginActivity
 import com.sound2inat.inat.SubmissionProgress
 import com.sound2inat.inference.RegionalStatus
@@ -322,11 +326,7 @@ private fun ReviewPage(
                     )
                 }
                 item {
-                    val selectedSpecies = state.species.firstOrNull { it.isSelected }
-                    val selectedStartMs = selectedSpecies
-                        ?.let { (it.firstSeenMs - SPECIES_CLIP_PADDING_MS).coerceAtLeast(0L) }
-                    val selectedEndMs = selectedSpecies
-                        ?.let { (it.lastSeenMs + SPECIES_CLIP_PADDING_MS).coerceAtMost(state.durationMs) }
+                    val clipPreview = state.clipPreview()
                     WaveformAndSpectrogram(
                         peaks = waveformPeaks,
                         displayPlane = displayPlane,
@@ -338,10 +338,10 @@ private fun ReviewPage(
                         windowPreds = windowPreds,
                         species = state.species.filterNot { it.isRejected },
                         highlight = highlight,
-                        selectedStartMs = selectedStartMs,
-                        selectedEndMs = selectedEndMs,
+                        selectedClips = clipPreview?.clips.orEmpty(),
                         onWindowTap = vm::onWindowTapped,
                     )
+                    if (clipPreview != null) UploadClipChips(clipPreview.clips, onPlay = vm::playClip)
                 }
                 item {
                     HabitatPhotoStrip(
@@ -1297,10 +1297,34 @@ private fun qualityGradeLabel(grade: String): String = when (grade) {
 }
 
 private const val PERCENT = 100f
-private const val SPECIES_CLIP_PADDING_MS = 1_000L
 private const val DENOISE_HELP_SIZE_DP = 24
 private const val DENOISE_HELP_ICON_SIZE_DP = 18
 private const val PHOTO_SIZE_DP = 48
 private const val PHOTO_CORNER_DP = 8
 private const val HABITAT_PHOTO_SIZE_DP = 80
 private const val OVERLAY_ALPHA = 0.7f
+
+/** The exact clips the upload will send for the focused species; tapping one plays just that clip. */
+@Composable
+private fun UploadClipChips(clips: List<ClipRange>, onPlay: (ClipRange) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            stringResource(R.string.review_upload_clips),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        clips.forEachIndexed { i, clip ->
+            AssistChip(
+                onClick = { onPlay(clip) },
+                label = { Text("▶ ${i + 1} · ${formatDurationMs(clip.startMs)}–${formatDurationMs(clip.endMs)}") },
+            )
+        }
+    }
+}

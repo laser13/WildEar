@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sound2inat.app.ui.spectrogram.DisplayRangeSpec
 import com.sound2inat.audio.SpectrogramDisplayPlane
+import com.sound2inat.inat.ClipRange
 import com.sound2inat.inference.WindowPrediction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
@@ -66,8 +67,7 @@ internal fun WaveformAndSpectrogram(
     windowPreds: List<WindowPrediction> = emptyList(),
     species: List<SpeciesRow> = emptyList(),
     highlight: Long? = null,
-    selectedStartMs: Long? = null,
-    selectedEndMs: Long? = null,
+    selectedClips: List<ClipRange> = emptyList(),
     onWindowTap: (WindowPrediction) -> Unit = {},
 ) {
     // Position read is local to this subtree so the 50 ms tick from
@@ -210,9 +210,10 @@ internal fun WaveformAndSpectrogram(
                     val cursorColor = MaterialTheme.colorScheme.error
                     val selectionColor = MaterialTheme.colorScheme.primary
                     Canvas(modifier = Modifier.fillMaxSize()) {
-                        if (selectedStartMs != null && selectedEndMs != null && durationMs > 0L) {
-                            val left = (selectedStartMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) * size.width
-                            val right = (selectedEndMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) * size.width
+                        for (clip in selectedClips) {
+                            if (durationMs <= 0L) break
+                            val left = (clip.startMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) * size.width
+                            val right = (clip.endMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) * size.width
                             drawRect(
                                 color = selectionColor.copy(alpha = 0.12f),
                                 topLeft = Offset(left, 0f),
