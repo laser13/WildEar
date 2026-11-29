@@ -52,12 +52,12 @@ class BirdNetGeoModelTest {
     }
 
     @Test
-    fun `species at or above 0_03 pass with multiplier 1, below are absent`() = runTest {
+    fun `species at or above 0_03 get multiplier 1, known but rarer ones get 0`() = runTest {
         val model = buildModel(floatArrayOf(0.5f, 0.03f, 0.029f))
 
         val priors = model.priorsByScientificName(latitude = 35.1, longitude = 33.4, weekOfYear = 42)
 
-        assertThat(priors).containsExactly("Aaa speciesA", 1f, "Bbb speciesB", 1f)
+        assertThat(priors).containsExactly("Aaa speciesA", 1f, "Bbb speciesB", 1f, "Ccc speciesC", 0f)
     }
 
     @Test

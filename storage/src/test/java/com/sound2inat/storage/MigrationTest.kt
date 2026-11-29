@@ -432,6 +432,38 @@ class MigrationTest {
     }
 
     @Test
+    fun `migrate 14 to 15 adds isRejectedByUser defaulting to false`() {
+        val dbName = "migration-test-14-to-15"
+        helper.createDatabase(dbName, 14).use { db ->
+            db.execSQL(
+                """INSERT INTO drafts (id, audioPath, recordedAtUtcMs, durationMs,
+                    status, createdAtUtcMs, updatedAtUtcMs)
+                   VALUES ('d15', '/audio/x.wav', 1000, 3000,
+                    'PENDING_REVIEW', 1000, 1000)""",
+            )
+            db.execSQL(
+                """INSERT INTO detections (draftId, taxonScientificName, taxonCommonName,
+                    maxConfidence, detectedWindows, firstSeenMs, lastSeenMs, isSelectedByUser,
+                    fragmentRanges, aggregatedConfidence)
+                   VALUES ('d15', 'Corvus frugilegus', 'Rook',
+                    0.9, 3, 0, 9000, 0, '', 0.0)""",
+            )
+        }
+
+        val db = helper.runMigrationsAndValidate(dbName, 15, true, Sound2iNatDb.MIGRATION_14_15)
+
+        db.query("SELECT isRejectedByUser FROM detections WHERE draftId = 'd15'").use { c ->
+            assertThat(c.moveToFirst()).isTrue()
+            assertThat(c.getInt(0)).isEqualTo(0)
+        }
+        db.execSQL("UPDATE detections SET isRejectedByUser = 1 WHERE draftId = 'd15'")
+        db.query("SELECT isRejectedByUser FROM detections WHERE draftId = 'd15'").use { c ->
+            assertThat(c.moveToFirst()).isTrue()
+            assertThat(c.getInt(0)).isEqualTo(1)
+        }
+    }
+
+    @Test
     fun `migrate 12 to 13 adds nullable uploadStatus column to photo_drafts`() {
         val dbName = "migration-test-12-to-13"
         helper.createDatabase(dbName, 12).use { db ->
@@ -453,7 +485,7 @@ class MigrationTest {
     }
 
     @Test
-    fun `migrate all versions 1 through 14 preserves seed data`() {
+    fun `migrate all versions 1 through 15 preserves seed data`() {
         helper.createDatabase(dbName, 1).use { db ->
             db.execSQL(
                 """INSERT INTO drafts (id, audioPath, recordedAtUtcMs, durationMs,
@@ -472,7 +504,7 @@ class MigrationTest {
         }
 
         val db = helper.runMigrationsAndValidate(
-            dbName, 14, true,
+            dbName, 15, true,
             Sound2iNatDb.MIGRATION_1_2,
             Sound2iNatDb.MIGRATION_2_3,
             Sound2iNatDb.MIGRATION_3_4,
@@ -486,6 +518,7 @@ class MigrationTest {
             Sound2iNatDb.MIGRATION_11_12,
             Sound2iNatDb.MIGRATION_12_13,
             Sound2iNatDb.MIGRATION_13_14,
+            Sound2iNatDb.MIGRATION_14_15,
         )
 
         db.query("SELECT COUNT(*) FROM drafts WHERE id='d5'").use { c ->

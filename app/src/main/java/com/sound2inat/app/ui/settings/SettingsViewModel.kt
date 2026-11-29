@@ -3,6 +3,7 @@ package com.sound2inat.app.ui.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sound2inat.app.data.Settings
+import com.sound2inat.app.data.SpeciesLayout
 import com.sound2inat.app.data.ThemeMode
 import com.sound2inat.inat.INatAuthRepository
 import com.sound2inat.modelmanager.KnownModels
@@ -50,6 +51,8 @@ class SettingsViewModel(
     private val writeThemeMode: suspend (ThemeMode) -> Unit = {},
     private val audioSourceRawFlow: Flow<Boolean> = kotlinx.coroutines.flow.flowOf(false),
     private val writeAudioSourceRaw: suspend (Boolean) -> Unit = {},
+    private val speciesLayoutFlow: Flow<SpeciesLayout> = kotlinx.coroutines.flow.flowOf(SpeciesLayout.COMPACT),
+    private val writeSpeciesLayout: suspend (SpeciesLayout) -> Unit = {},
     externalScope: CoroutineScope? = null,
 ) : ViewModel() {
 
@@ -84,6 +87,8 @@ class SettingsViewModel(
         writeThemeMode = { settings.setThemeMode(it) },
         audioSourceRawFlow = settings.audioSourceRaw,
         writeAudioSourceRaw = { settings.setAudioSourceRaw(it) },
+        speciesLayoutFlow = settings.speciesLayout,
+        writeSpeciesLayout = { settings.setSpeciesLayout(it) },
     )
 
     private val scope: CoroutineScope = externalScope ?: viewModelScope
@@ -158,6 +163,9 @@ class SettingsViewModel(
             audioSourceRawFlow.collect { audioRaw ->
                 _state.update { s -> s.copy(audioSourceRaw = audioRaw) }
             }
+        }
+        scope.launch {
+            speciesLayoutFlow.collect { layout -> _state.update { s -> s.copy(speciesLayout = layout) } }
         }
     }
 
@@ -237,6 +245,7 @@ class SettingsViewModel(
     fun setAllowDeleteUploaded(v: Boolean) { scope.launch { writeAllowDeleteUploaded(v) } }
     fun setThemeMode(v: ThemeMode) { scope.launch { writeThemeMode(v) } }
     fun setAudioSourceRaw(v: Boolean) { scope.launch { writeAudioSourceRaw(v) } }
+    fun setSpeciesLayout(v: SpeciesLayout) { scope.launch { writeSpeciesLayout(v) } }
 
     private fun updateSection(modelId: String, transform: (ModelSection) -> ModelSection) {
         _state.value = _state.value.copy(

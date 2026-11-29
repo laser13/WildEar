@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sound2inat.app.R
+import com.sound2inat.app.data.SpeciesLayout
 import com.sound2inat.app.data.ThemeMode
 import com.sound2inat.inat.INatWebLoginActivity
 import com.sound2inat.modelmanager.ModelInstallState
@@ -362,6 +363,24 @@ private fun AppearanceSection(state: SettingsUiState, vm: SettingsViewModel) {
                 onClick = { vm.setThemeMode(mode) },
                 shape = SegmentedButtonDefaults.itemShape(idx, ThemeMode.entries.size),
                 label = { Text(mode.name.lowercase().replaceFirstChar { it.uppercase() }) },
+            )
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    Text(stringResource(R.string.settings_species_layout), style = MaterialTheme.typography.bodyMedium)
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        SpeciesLayout.entries.forEachIndexed { idx, layout ->
+            SegmentedButton(
+                selected = state.speciesLayout == layout,
+                onClick = { vm.setSpeciesLayout(layout) },
+                shape = SegmentedButtonDefaults.itemShape(idx, SpeciesLayout.entries.size),
+                label = {
+                    Text(
+                        stringResource(
+                            if (layout == SpeciesLayout.COMPACT) R.string.species_layout_compact else R.string.species_layout_grid,
+                        ),
+                    )
+                },
             )
         }
     }

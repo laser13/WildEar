@@ -395,4 +395,48 @@ class InferenceUseCaseTest {
         assertThat(firstInstanceClosed).isTrue() // first instance closed in guard
         assertThat(secondInstanceClosed).isFalse() // second instance never loaded, so not closed
     }
+
+    @Test
+    fun `Perch drops species the geomodel rules out here but keeps ones it does not know`() = runTest {
+        val modelFile = tmp.newFile("pg_model.tflite").apply { writeBytes(byteArrayOf(0)) }
+        val labelsFile = tmp.newFile("pg_labels.csv").apply { writeText("inat2024_fsd50k\nParus major\n") }
+        val wav = tmp.newFile("pg.wav").also { f ->
+            val w = WavWriter(f, sampleRate = 32_000, channels = 1, bitsPerSample = 16)
+            w.open()
+            w.writeShorts(ShortArray(6 * 32_000), 0, 6 * 32_000)
+            w.close()
+        }
+        val perch = object : BioacousticModel {
+            override val modelId = ModelIds.PERCH
+            override val modelVersion = "2"
+            override val expectedSampleRateHz = 32_000
+            override val windowMs = 5_000L
+            override suspend fun load(modelFile: File, labelsFile: File) = Unit
+            override suspend fun predict(
+                pcmFloat32: FloatArray,
+                sampleRateHz: Int,
+                latitude: Double?,
+                longitude: Double?,
+                observedAtMillis: Long,
+                windowStartMs: Long,
+                windowEndMs: Long,
+            ) = listOf("Parus major", "Strix varia", "Rana temporaria").map {
+                WindowPrediction(windowStartMs, windowEndMs, it, null, 0.5f, ModelIds.PERCH)
+            }
+            override fun close() = Unit
+            override fun newInstance(): BioacousticModel = this
+        }
+        val job = ProductionPerchAnalysisJob(
+            models = listOf(perch),
+            modelManager = fakeModelManager(modelFile, labelsFile),
+            settings = fakeSettings(),
+            yamNetGate = null,
+            geoPriors = { _, _, _ -> mapOf("Parus major" to 1f, "Strix varia" to 0f) },
+        )
+
+        val outcome = job.run(wav.absolutePath, 35.15, 33.36, 0L) {} as PerchAnalysisOutcome.Success
+
+        assertThat(outcome.detections.map { it.taxonScientificName })
+            .containsExactly("Parus major", "Rana temporaria")
+    }
 }

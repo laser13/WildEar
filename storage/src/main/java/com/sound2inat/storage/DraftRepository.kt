@@ -218,13 +218,21 @@ class DraftRepository(
                     updatedAtUtcMs = now,
                 ),
             )
+            val rejected = rejectedNames(draftId)
             detections.deleteForDraft(draftId)
-            detections.insertAll(items.map { it.toEntity(draftId) })
+            detections.insertAll(items.map { it.toEntity(draftId, rejected) })
         }
     }
 
     suspend fun setSelection(detectionId: Long, selected: Boolean) =
         withContext(ioDispatcher) { detections.setSelected(detectionId, selected) }
+
+    suspend fun setRejected(draftId: String, scientificName: String, rejected: Boolean) =
+        withContext(ioDispatcher) { detections.setRejected(draftId, scientificName, rejected) }
+
+    /** Detection rows are re-created on every analysis; the user's "not there" marks are carried over by name. */
+    private fun rejectedNames(draftId: String): Set<String> =
+        detections.listForDraft(draftId).filter { it.isRejectedByUser }.mapTo(HashSet()) { it.taxonScientificName }
 
     suspend fun markReviewed(draftId: String) = withContext(ioDispatcher) {
         val affected = drafts.updateStatusConditional(
@@ -289,8 +297,9 @@ class DraftRepository(
                         updatedAtUtcMs = now,
                     ),
                 )
+                val rejected = rejectedNames(draftId)
                 detections.deleteForDraft(draftId)
-                detections.insertAll(merged.map { it.toEntity(draftId) })
+                detections.insertAll(merged.map { it.toEntity(draftId, rejected) })
             }
         }
     }
@@ -424,7 +433,7 @@ class DraftRepository(
         return byName.values.sortedByDescending { it.maxConfidence }
     }
 
-    private fun AggregatedDetection.toEntity(draftId: String): DetectionEntity = DetectionEntity(
+    private fun AggregatedDetection.toEntity(draftId: String, rejected: Set<String> = emptySet()): DetectionEntity = DetectionEntity(
         draftId = draftId,
         taxonScientificName = taxonScientificName,
         taxonCommonName = taxonCommonName,
@@ -446,6 +455,7 @@ class DraftRepository(
         fragmentRanges = FragmentRanges.encode(fragmentRanges),
         aggregatedConfidence = aggregatedConfidence,
         regionalStatus = regionalStatus?.name,
+        isRejectedByUser = taxonScientificName in rejected,
     )
 
     private companion object {

@@ -4,9 +4,8 @@ import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,37 +22,26 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.filled.AddAPhoto
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.CameraAlt
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.FileDownload
-import androidx.compose.material.icons.outlined.MicNone
-import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -69,18 +57,19 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -91,10 +80,8 @@ import com.sound2inat.app.R
 import com.sound2inat.app.ui.FILE_PROVIDER_AUTHORITY
 import com.sound2inat.app.ui.common.ProgressRow
 import com.sound2inat.app.ui.common.ProgressRowState
-import com.sound2inat.app.ui.common.detectionCardColor
 import com.sound2inat.app.ui.formatDurationMs
-import com.sound2inat.app.ui.photos.rememberGalleryPicker
-import com.sound2inat.app.ui.theme.iNatGreen
+import com.sound2inat.inat.ClipRange
 import com.sound2inat.inat.INatWebLoginActivity
 import com.sound2inat.inat.SubmissionProgress
 import com.sound2inat.inference.RegionalStatus
@@ -102,7 +89,6 @@ import com.sound2inat.storage.DraftPhotoEntity
 import com.sound2inat.storage.DraftStatus
 import kotlinx.coroutines.launch
 import java.io.File
-import java.util.UUID
 
 /**
  * Outer Review screen — owns the [HorizontalPager] over every saved draft
@@ -238,6 +224,16 @@ private fun ReviewPage(
     var pickerVisible by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var detailsRow by remember { mutableStateOf<SpeciesRow?>(null) }
+    var rejectedExpanded by rememberSaveable { mutableStateOf(false) }
+    val photoActions = rememberHabitatPhotoActions(state.draftId, vm)
+    val speciesLayout by vm.speciesLayout.collectAsStateWithLifecycle()
+    val speciesActions = remember(vm) {
+        SpeciesItemActions(
+            onOpen = { detailsRow = it },
+            onToggle = { row, checked -> vm.toggle(row.detectionId, checked) },
+            onToggleHabitatPhoto = { vm.toggleHabitatPhoto(it.detectionId) },
+        )
+    }
     val isAnalysisRunning = state.inferenceProgress != null ||
         state.perchProgress != null ||
         state.queuePosition != null
@@ -255,11 +251,18 @@ private fun ReviewPage(
             TopAppBar(
                 title = {
                     Column {
-                        Text(headerText.titleLine, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            headerText.titleLine,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                         Text(
                             headerText.subtitleLine,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 },
@@ -272,9 +275,14 @@ private fun ReviewPage(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { showDeleteConfirm = true }) {
-                        Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.cd_delete))
-                    }
+                    ReviewTopBarActions(
+                        photoActions = photoActions,
+                        exporting = state.exportingAction,
+                        onShare = vm::onShareFullRecording,
+                        onSave = vm::onSaveFullRecording,
+                        onSpectrogramSettings = { settingsSheetVisible = true },
+                        onDelete = { showDeleteConfirm = true },
+                    )
                 },
             )
         },
@@ -311,20 +319,10 @@ private fun ReviewPage(
                     }
                 }
                 item {
-                    PlayerControls(
-                        state = state,
-                        vm = vm,
-                        onSettingsClick = {
-                            settingsSheetVisible = true
-                        },
-                    )
+                    PlayerControls(state = state, vm = vm)
                 }
                 item {
-                    val selectedSpecies = state.species.firstOrNull { it.isSelected }
-                    val selectedStartMs = selectedSpecies
-                        ?.let { (it.firstSeenMs - SPECIES_CLIP_PADDING_MS).coerceAtLeast(0L) }
-                    val selectedEndMs = selectedSpecies
-                        ?.let { (it.lastSeenMs + SPECIES_CLIP_PADDING_MS).coerceAtMost(state.durationMs) }
+                    val clipPreview = state.clipPreview()
                     WaveformAndSpectrogram(
                         peaks = waveformPeaks,
                         displayPlane = displayPlane,
@@ -334,16 +332,15 @@ private fun ReviewPage(
                         onSeek = vm::seekTo,
                         visualsLoading = state.visualsLoading,
                         windowPreds = windowPreds,
-                        species = state.species,
+                        species = state.species.filterNot { it.isRejected },
                         highlight = highlight,
-                        selectedStartMs = selectedStartMs,
-                        selectedEndMs = selectedEndMs,
+                        selectedClips = clipPreview?.clips.orEmpty(),
                         onWindowTap = vm::onWindowTapped,
                     )
+                    if (clipPreview != null) UploadClipChips(clipPreview.clips, onPlay = vm::playClip)
                 }
                 item {
                     HabitatPhotoStrip(
-                        draftId = state.draftId,
                         photos = state.habitatPhotos,
                         vm = vm,
                     )
@@ -423,16 +420,8 @@ private fun ReviewPage(
                         )
                     }
                 }
-                if (state.inatObservations.isNotEmpty()) {
-                    item {
-                        UploadedBanner(
-                            observations = state.inatObservations,
-                            speciesRows = state.species,
-                        )
-                        HorizontalDivider()
-                    }
-                }
-                val (likelySpecies, unlikelySpecies) = state.species.partition {
+                val (rejectedSpecies, activeSpecies) = state.species.partition { it.isRejected }
+                val (likelySpecies, unlikelySpecies) = activeSpecies.partition {
                     it.regionalStatus != RegionalStatus.NOT_CONFIRMED
                 }
 
@@ -443,20 +432,15 @@ private fun ReviewPage(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
                 }
-                item { HorizontalDivider() }
 
-                items(likelySpecies, key = { it.detectionId }) { row ->
-                    SpeciesListItem(
-                        row = row,
-                        isHighlighted = highlight == row.detectionId,
-                        uploadedUrl = uploadedUrls[row.taxonScientificName],
-                        onRowClick = { detailsRow = row },
-                        onCheckedChange = { checked -> vm.toggle(row.detectionId, checked) },
-                        hasHabitatPhotos = state.habitatPhotos.isNotEmpty(),
-                        onToggleHabitatPhoto = { vm.toggleHabitatPhoto(row.detectionId) },
-                    )
-                    HorizontalDivider()
-                }
+                speciesItems(
+                    likelySpecies,
+                    speciesLayout,
+                    highlight,
+                    uploadedUrls,
+                    state.habitatPhotos.isNotEmpty(),
+                    speciesActions,
+                )
                 if (likelySpecies.isEmpty() && state.inferenceProgress == null && unlikelySpecies.isEmpty()) {
                     item {
                         Text(
@@ -476,18 +460,42 @@ private fun ReviewPage(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         )
                     }
-                    item { HorizontalDivider() }
-                    items(unlikelySpecies, key = { it.detectionId }) { row ->
-                        SpeciesListItem(
-                            row = row,
-                            isHighlighted = highlight == row.detectionId,
-                            uploadedUrl = uploadedUrls[row.taxonScientificName],
-                            onRowClick = { detailsRow = row },
-                            onCheckedChange = { checked -> vm.toggle(row.detectionId, checked) },
-                            hasHabitatPhotos = state.habitatPhotos.isNotEmpty(),
-                            onToggleHabitatPhoto = { vm.toggleHabitatPhoto(row.detectionId) },
-                        )
-                        HorizontalDivider()
+                    speciesItems(
+                        unlikelySpecies,
+                        speciesLayout,
+                        highlight,
+                        uploadedUrls,
+                        state.habitatPhotos.isNotEmpty(),
+                        speciesActions,
+                    )
+                }
+
+                if (rejectedSpecies.isNotEmpty()) {
+                    item("rejected-header") {
+                        TextButton(
+                            onClick = { rejectedExpanded = !rejectedExpanded },
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                        ) {
+                            Text(
+                                stringResource(R.string.review_rejected_section, rejectedSpecies.size) +
+                                    if (rejectedExpanded) " ▴" else " ▾",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (rejectedExpanded) {
+                        items(rejectedSpecies, key = { it.detectionId }) { row ->
+                            ListItem(
+                                headlineContent = {
+                                    Text(row.taxonCommonName ?: row.taxonScientificName)
+                                },
+                                trailingContent = {
+                                    TextButton(onClick = { vm.reject(row.taxonScientificName, rejected = false) }) {
+                                        Text(stringResource(R.string.btn_restore_species))
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -552,10 +560,15 @@ private fun ReviewPage(
                 vm.highlight(snapshot.detectionId)
             },
             uploadedUrl = obsEntry?.url,
+            canReject = state.canReject(snapshot.taxonScientificName),
             onLoadDetail = obsEntry?.let { { vm.loadObservationDetail(snapshot.detectionId, it.observationId) } },
             exportingAction = state.exportingAction,
             onShareClip = { vm.onShareSpeciesClip(liveRow) },
             onSaveClip = { vm.onSaveSpeciesClip(liveRow) },
+            onReject = {
+                vm.reject(snapshot.taxonScientificName, rejected = true)
+                detailsRow = null
+            },
         )
     }
 }
@@ -895,63 +908,9 @@ private fun IncompleteObservationsBanner(
 
 @Suppress("FunctionNaming")
 @Composable
-private fun UploadedBanner(
-    observations: List<InatObsEntry>,
-    speciesRows: List<SpeciesRow>,
-) {
-    val uriHandler = LocalUriHandler.current
-    val commonNameByScientific = remember(speciesRows) {
-        speciesRows.associate { it.taxonScientificName to it.taxonCommonName }
-    }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(
-                Icons.Filled.Eco,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(16.dp),
-            )
-            Text(
-                pluralStringResource(R.plurals.review_obs_uploaded, observations.size, observations.size),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-        observations.forEach { (scientificName, _, url) ->
-            val commonName = commonNameByScientific[scientificName]
-            val displayName = if (commonName != null) "$commonName · $scientificName" else scientificName
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    displayName,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = { uriHandler.openUri(url) }) {
-                    Text(stringResource(R.string.btn_view), style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
-    }
-}
-
-@Suppress("FunctionNaming")
-@Composable
 private fun PlayerControls(
     state: ReviewUiState,
     vm: ReviewViewModel,
-    onSettingsClick: () -> Unit,
 ) {
     // Collect playback from its own StateFlow so position ticks (~20 Hz during
     // playback) do not recompose the entire ReviewPage via _state updates.
@@ -967,10 +926,13 @@ private fun PlayerControls(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(start = 12.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            IconButton(onClick = { if (isPlaying) vm.pause() else vm.play() }) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            FilledIconButton(
+                onClick = { if (isPlaying) vm.pause() else vm.play() },
+                modifier = Modifier.size(PLAY_BUTTON_DP.dp),
+            ) {
                 Icon(
                     if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                     contentDescription = if (isPlaying) {
@@ -980,31 +942,15 @@ private fun PlayerControls(
                     },
                 )
             }
-            Text("${formatDurationMs(positionMs)} / ${formatDurationMs(state.durationMs)}")
-            val isExporting = state.exportingAction != null
-            IconButton(
-                onClick = { vm.onShareFullRecording() },
-                enabled = !isExporting,
-            ) {
-                if (state.exportingAction is ExportingAction.FullRecordingShare) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                } else {
-                    Icon(Icons.Outlined.Share, contentDescription = stringResource(R.string.cd_share_recording))
-                }
-            }
-            IconButton(
-                onClick = { vm.onSaveFullRecording() },
-                enabled = !isExporting,
-            ) {
-                if (state.exportingAction is ExportingAction.FullRecordingSave) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                } else {
-                    Icon(Icons.Outlined.FileDownload, contentDescription = stringResource(R.string.cd_save_recording))
-                }
-            }
-            IconButton(onClick = onSettingsClick) {
-                Icon(Icons.Outlined.Settings, contentDescription = stringResource(R.string.cd_settings))
-            }
+            LinearProgressIndicator(
+                progress = { (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) },
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                "${formatDurationMs(positionMs)} / ${formatDurationMs(state.durationMs)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         if (playback is PlaybackState.Error) {
             Text((playback as PlaybackState.Error).message, color = MaterialTheme.colorScheme.error)
@@ -1017,204 +963,19 @@ private fun PlayerControls(
 
 @Suppress("FunctionNaming")
 @Composable
-private fun RegionalStatusIcon(status: RegionalStatus) {
-    val tint = when (status) {
-        RegionalStatus.CONFIRMED -> MaterialTheme.colorScheme.primary
-        RegionalStatus.NOT_CONFIRMED -> MaterialTheme.colorScheme.error
-        RegionalStatus.UNVERIFIED -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    val desc = when (status) {
-        RegionalStatus.CONFIRMED -> stringResource(R.string.cd_region_confirmed)
-        RegionalStatus.NOT_CONFIRMED -> stringResource(R.string.cd_region_not_confirmed)
-        RegionalStatus.UNVERIFIED -> stringResource(R.string.cd_region_unverified)
-    }
-    Icon(
-        imageVector = Icons.Outlined.Public,
-        contentDescription = desc,
-        tint = tint,
-        modifier = Modifier.size(16.dp),
-    )
-}
-
-@Suppress("FunctionNaming", "LongMethod")
-@Composable
-private fun SpeciesListItem(
-    row: SpeciesRow,
-    isHighlighted: Boolean,
-    uploadedUrl: String?,
-    onRowClick: () -> Unit,
-    onCheckedChange: (Boolean) -> Unit,
-    hasHabitatPhotos: Boolean = false,
-    onToggleHabitatPhoto: () -> Unit = {},
-) {
-    val tintColor = detectionCardColor(likely = row.regionalStatus != RegionalStatus.NOT_CONFIRMED)
-    val containerColor = if (isHighlighted) MaterialTheme.colorScheme.primaryContainer else tintColor
-    val context = LocalContext.current
-    ListItem(
-        modifier = Modifier
-            .clickable { onRowClick() }
-            .background(containerColor),
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        leadingContent = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                if (uploadedUrl == null) {
-                    Checkbox(
-                        checked = row.isSelected,
-                        onCheckedChange = onCheckedChange,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(PHOTO_SIZE_DP.dp)
-                        .clip(RoundedCornerShape(PHOTO_CORNER_DP.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (row.taxonPhotoUrl != null) {
-                        AsyncImage(
-                            model = row.taxonPhotoUrl,
-                            contentDescription = null,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop,
-                        )
-                    } else {
-                        Icon(
-                            Icons.Outlined.MicNone,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                }
-            }
-        },
-        headlineContent = {
-            Text(row.taxonCommonName ?: row.taxonScientificName)
-        },
-        supportingContent = {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    row.taxonScientificName,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                row.regionalStatus?.let { RegionalStatusIcon(it) }
-            }
-        },
-        trailingContent = {
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    speciesRowTrailingLabel(row.maxConfidence, row.detectedWindows),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                if (uploadedUrl != null) {
-                    Icon(
-                        Icons.Filled.Eco,
-                        contentDescription = stringResource(R.string.cd_uploaded_to_inat),
-                        tint = iNatGreen,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                if (hasHabitatPhotos) {
-                    IconButton(onClick = onToggleHabitatPhoto) {
-                        Icon(
-                            imageVector = if (row.includeHabitatPhoto) {
-                                Icons.Filled.CameraAlt
-                            } else {
-                                Icons.Outlined.CameraAlt
-                            },
-                            contentDescription = stringResource(R.string.label_include_habitat_photo),
-                            tint = if (row.includeHabitatPhoto) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-            }
-        },
-    )
-}
-
-@Suppress("FunctionNaming", "LongMethod")
-@Composable
 private fun HabitatPhotoStrip(
-    draftId: String,
     photos: List<DraftPhotoEntity>,
     vm: ReviewViewModel,
 ) {
-    val context = LocalContext.current
-    var pendingPhotoId by remember { mutableStateOf<String?>(null) }
-    var pendingPhotoPath by remember { mutableStateOf<String?>(null) }
-
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
-        val id = pendingPhotoId
-        val path = pendingPhotoPath
-        if (success && id != null && path != null) {
-            vm.onPhotoTaken(draftId, id, path)
-        }
-        pendingPhotoId = null
-        pendingPhotoPath = null
-    }
-    val openGallery = rememberGalleryPicker { uris ->
-        vm.onGalleryPicked(draftId, uris)
-    }
-
+    // Taking and picking photos lives in the top bar (ReviewTopBarActions); this row only shows them.
+    if (photos.isEmpty()) return
     LazyRow(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // "Add photo" button is always shown first
-        item {
-            Box(
-                modifier = Modifier
-                    .size(HABITAT_PHOTO_SIZE_DP.dp)
-                    .clip(RoundedCornerShape(PHOTO_CORNER_DP.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .clickable {
-                        val newId = UUID.randomUUID().toString()
-                        val (uri, path) = vm.preparePhotoCaptureWithPath(context, draftId, newId)
-                        pendingPhotoId = newId
-                        pendingPhotoPath = path
-                        launcher.launch(uri)
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Filled.AddAPhoto,
-                    contentDescription = stringResource(R.string.cd_take_habitat_photo),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(28.dp),
-                )
-            }
-        }
-        // "Choose from gallery" button
-        item {
-            Box(
-                modifier = Modifier
-                    .size(HABITAT_PHOTO_SIZE_DP.dp)
-                    .clip(RoundedCornerShape(PHOTO_CORNER_DP.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .clickable { openGallery() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Outlined.PhotoLibrary,
-                    contentDescription = stringResource(R.string.cd_pick_habitat_photo_gallery),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(28.dp),
-                )
-            }
-        }
         // Existing photos
         items(photos, key = { it.id }) { photo ->
             Box(
@@ -1261,10 +1022,35 @@ private fun qualityGradeLabel(grade: String): String = when (grade) {
 }
 
 private const val PERCENT = 100f
-private const val SPECIES_CLIP_PADDING_MS = 1_000L
 private const val DENOISE_HELP_SIZE_DP = 24
 private const val DENOISE_HELP_ICON_SIZE_DP = 18
 private const val PHOTO_SIZE_DP = 48
 private const val PHOTO_CORNER_DP = 8
-private const val HABITAT_PHOTO_SIZE_DP = 80
+private const val HABITAT_PHOTO_SIZE_DP = 56
+private const val PLAY_BUTTON_DP = 44
 private const val OVERLAY_ALPHA = 0.7f
+
+/** The exact clips the upload will send for the focused species; tapping one plays just that clip. */
+@Composable
+private fun UploadClipChips(clips: List<ClipRange>, onPlay: (ClipRange) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            stringResource(R.string.review_upload_clips),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        clips.forEachIndexed { i, clip ->
+            AssistChip(
+                onClick = { onPlay(clip) },
+                label = { Text("▶ ${i + 1} · ${formatDurationMs(clip.startMs)}–${formatDurationMs(clip.endMs)}") },
+            )
+        }
+    }
+}

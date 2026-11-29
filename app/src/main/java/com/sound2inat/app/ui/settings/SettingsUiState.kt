@@ -1,5 +1,6 @@
 package com.sound2inat.app.ui.settings
 
+import com.sound2inat.app.data.SpeciesLayout
 import com.sound2inat.app.data.ThemeMode
 import com.sound2inat.modelmanager.ModelInstallState
 
@@ -34,6 +35,7 @@ data class SettingsUiState(
     val birdNetMetaEnabled: Boolean = true,
     val allowDeleteUploaded: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val speciesLayout: SpeciesLayout = SpeciesLayout.COMPACT,
 )
 
 sealed interface InatTestStatus {

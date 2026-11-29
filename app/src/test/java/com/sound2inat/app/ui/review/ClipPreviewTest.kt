@@ -1,0 +1,77 @@
+package com.sound2inat.app.ui.review
+
+import com.google.common.truth.Truth.assertThat
+import com.sound2inat.inat.ClipRange
+import com.sound2inat.inference.FragmentRange
+import org.junit.Test
+
+class ClipPreviewTest {
+
+    private fun row(id: Long, selected: Boolean = true, ranges: List<FragmentRange> = listOf(FragmentRange(0, 3_000))) =
+        SpeciesRow(
+            detectionId = id,
+            taxonScientificName = "Species $id",
+            taxonCommonName = null,
+            maxConfidence = 0.9f,
+            detectedWindows = ranges.size,
+            firstSeenMs = ranges.first().startMs,
+            lastSeenMs = ranges.last().endMs,
+            isSelected = selected,
+            fragmentRanges = ranges,
+        )
+
+    @Test
+    fun `preview shows the clips the upload will use`() {
+        val state = ReviewUiState(
+            draftId = "d",
+            durationMs = 120_000L,
+            species = listOf(row(1, ranges = listOf(FragmentRange(0, 3_000), FragmentRange(60_000, 63_000)))),
+        )
+
+        assertThat(state.clipPreview()?.clips)
+            .containsExactly(ClipRange(0, 4_000), ClipRange(59_000, 64_000)).inOrder()
+    }
+
+    @Test
+    fun `preview follows the focused species and falls back to another ticked one`() {
+        val base = ReviewUiState(
+            draftId = "d",
+            durationMs = 120_000L,
+            species = listOf(row(1), row(2), row(3, selected = false)),
+        )
+
+        assertThat(base.copy(clipFocusId = 2L).clipPreview()?.detectionId).isEqualTo(2L)
+        assertThat(base.copy(clipFocusId = 3L).clipPreview()?.detectionId).isEqualTo(1L)
+    }
+
+    @Test
+    fun `no preview when nothing is ticked`() {
+        val state = ReviewUiState(draftId = "d", durationMs = 120_000L, species = listOf(row(1, selected = false)))
+
+        assertThat(state.clipPreview()).isNull()
+    }
+
+    @Test
+    fun `duration shorter than the detections yields no clips instead of crashing`() {
+        val state = ReviewUiState(
+            draftId = "d",
+            durationMs = 3_000L,
+            species = listOf(row(1, ranges = listOf(FragmentRange(5_000, 8_000)))),
+        )
+
+        assertThat(state.clipPreview()?.clips).isEmpty()
+    }
+
+    @Test
+    fun `a species already being uploaded cannot be rejected`() {
+        val uploading = ReviewUiState(
+            draftId = "d",
+            inatSubmission = InatSubmissionState.InProgress,
+            pendingSubmissionSpecies = listOf("Species 1"),
+        )
+
+        assertThat(uploading.canReject("Species 1")).isFalse()
+        assertThat(uploading.canReject("Species 2")).isTrue()
+        assertThat(ReviewUiState(draftId = "d").canReject("Species 1")).isTrue()
+    }
+}

@@ -28,6 +28,16 @@ class BirdNetGeoPriorsTest {
         assertThat(common.withPrior(priors)).isSameInstanceAs(common)
     }
 
+    @Test
+    fun `keepUnknown keeps species the geomodel does not know but still drops the ones it rules out`() {
+        val priors = mapOf("Strix varia" to 0f, "Parus major" to 1f)
+        val frog = pred("Rana temporaria", 0.6f)
+
+        assertThat(frog.withPrior(priors, keepUnknown = true)).isSameInstanceAs(frog)
+        assertThat(pred("Strix varia", 0.6f).withPrior(priors, keepUnknown = true)).isNull()
+        assertThat(frog.withPrior(priors)).isNull()
+    }
+
     /** Geomodel that rates its only species 0.5 (→ multiplier 1) and records the coordinates it got. */
     private class Harness(tmp: TemporaryFolder) {
         val seenInput = FloatArray(3) { Float.NaN }

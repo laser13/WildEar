@@ -1,6 +1,7 @@
 package com.sound2inat.app.ui.settings
 
 import com.google.common.truth.Truth.assertThat
+import com.sound2inat.app.data.SpeciesLayout
 import com.sound2inat.modelmanager.BirdNetV3
 import com.sound2inat.modelmanager.ModelDescriptor
 import com.sound2inat.modelmanager.ModelInstallState
@@ -117,6 +118,27 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `species layout flows into state and the setter writes it`() = runTest(UnconfinedTestDispatcher()) {
+        val captured = mutableListOf<SpeciesLayout>()
+        val flow = MutableStateFlow(SpeciesLayout.GRID)
+        val vm = build(
+            initial = ModelInstallState.NotInstalled,
+            speciesLayoutFlow = flow,
+            writeSpeciesLayout = {
+                captured += it
+                flow.value = it
+            },
+            scope = backgroundScope,
+        )
+        assertThat(vm.state.value.speciesLayout).isEqualTo(SpeciesLayout.GRID)
+
+        vm.setSpeciesLayout(SpeciesLayout.COMPACT)
+
+        assertThat(captured).containsExactly(SpeciesLayout.COMPACT)
+        assertThat(vm.state.value.speciesLayout).isEqualTo(SpeciesLayout.COMPACT)
+    }
+
+    @Test
     fun `setRegionRadiusKm propagates via setter`() = runTest(UnconfinedTestDispatcher()) {
         val captured = mutableListOf<Int>()
         val flow = MutableStateFlow(200)
@@ -201,6 +223,8 @@ class SettingsViewModelTest {
         writeYamNetGateEnabled: suspend (Boolean) -> Unit = {},
         birdNetMetaEnabledFlow: MutableStateFlow<Boolean> = MutableStateFlow(true),
         writeBirdNetMetaEnabled: suspend (Boolean) -> Unit = {},
+        speciesLayoutFlow: MutableStateFlow<SpeciesLayout> = MutableStateFlow(SpeciesLayout.COMPACT),
+        writeSpeciesLayout: suspend (SpeciesLayout) -> Unit = {},
         scope: CoroutineScope,
     ): SettingsViewModel = SettingsViewModel(
         descriptors = listOf(descriptor),
@@ -227,6 +251,8 @@ class SettingsViewModelTest {
         writeAllowDeleteUploaded = {},
         audioSourceRawFlow = kotlinx.coroutines.flow.flowOf(true),
         writeAudioSourceRaw = {},
+        speciesLayoutFlow = speciesLayoutFlow,
+        writeSpeciesLayout = writeSpeciesLayout,
         externalScope = scope,
     )
 }

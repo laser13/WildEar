@@ -30,8 +30,8 @@ interface AudioPlayer {
     /** Last fatal playback error message, if any (cleared on next [start]). */
     val lastError: StateFlow<String?>
 
-    /** Loads [path] (if not already loaded) and begins playback from the current position. */
-    fun start(path: String)
+    /** Loads [path] (if not already loaded) and begins playback from [fromMs], or the current position when null. */
+    fun start(path: String, fromMs: Long? = null)
 
     /** Pauses playback, retaining the current position. */
     fun pause()
@@ -70,7 +70,7 @@ class MediaPlayerAudioPlayer(
     private var tickJob: Job? = null
 
     @Suppress("TooGenericExceptionCaught")
-    override fun start(path: String) {
+    override fun start(path: String, fromMs: Long?) {
         scope.launch {
             try {
                 if (loadedPath != path) {
@@ -97,6 +97,7 @@ class MediaPlayerAudioPlayer(
                     _durationMs.value = mp.duration.toLong()
                     _lastError.value = null
                 }
+                if (fromMs != null) seekTo(fromMs)
                 player?.start()
                 _isPlaying.value = true
                 startTicking()

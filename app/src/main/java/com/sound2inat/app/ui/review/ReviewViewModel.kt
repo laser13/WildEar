@@ -9,12 +9,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sound2inat.app.AudioExportManager
 import com.sound2inat.app.data.Settings
+import com.sound2inat.app.data.SpeciesLayout
 import com.sound2inat.app.inference.InferenceQueue
 import com.sound2inat.app.inference.JobStatus
 import com.sound2inat.app.inference.QueuedJob
 import com.sound2inat.audio.SpectrogramDisplayPlane
 import com.sound2inat.audio.SpectrogramPalette
 import com.sound2inat.audio.SpectrogramPreview
+import com.sound2inat.inat.ClipRange
 import com.sound2inat.inat.INatSubmitter
 import com.sound2inat.inat.INaturalistClient
 import com.sound2inat.inat.ObservationDetail
@@ -166,6 +168,9 @@ class ReviewViewModel(
     private val defaultFilesDir: File? = null,
     private val queue: InferenceQueue,
     externalScope: CoroutineScope? = null,
+    speciesLayoutFlow: kotlinx.coroutines.flow.Flow<SpeciesLayout> = kotlinx.coroutines.flow.flowOf(
+        SpeciesLayout.COMPACT
+    ),
 ) : ViewModel() {
 
     /** Statuses fetched during this VM's lifetime; used to pre-populate rows on DB re-emission. */
@@ -173,6 +178,10 @@ class ReviewViewModel(
 
     private val ownsScope: Boolean = externalScope == null
     private val scope: CoroutineScope = externalScope ?: viewModelScope
+
+    /** Compact rows or photo grid, from Settings. */
+    val speciesLayout: StateFlow<SpeciesLayout> =
+        speciesLayoutFlow.stateIn(scope, SharingStarted.Eagerly, SpeciesLayout.COMPACT)
 
     private val _state = MutableStateFlow(ReviewUiState(draftId = draftId))
     val state: StateFlow<ReviewUiState> = _state.asStateFlow()
@@ -218,6 +227,9 @@ class ReviewViewModel(
     val highlight: StateFlow<Long?> = _highlight.asStateFlow()
 
     private var highlightJob: Job? = null
+
+    /** Pauses the player at the end of the clip started by [playClip]; any manual control cancels it. */
+    private var clipJob: Job? = null
 
     /**
      * Long-lived cache `taxonScientificName → photoUrl`. Survives Room
@@ -371,6 +383,7 @@ class ReviewViewModel(
                             regionalStatus = annotatedStatuses[e.taxonScientificName],
                             observationDetailState = prevDetailStates[e.id] ?: ObservationDetailLoadState.NotLoaded,
                             fragmentRanges = FragmentRanges.decode(e.fragmentRanges),
+                            isRejected = e.isRejectedByUser,
                         )
                     }
                 _state.update { s ->
@@ -476,7 +489,12 @@ class ReviewViewModel(
     }
 
     fun toggle(detectionId: Long, selected: Boolean) {
+        if (selected) _state.update { it.copy(clipFocusId = detectionId) }
         scope.launch { repo.setSelection(detectionId, selected) }
+    }
+
+    fun reject(scientificName: String, rejected: Boolean) {
+        scope.launch { repo.setRejected(draftId, scientificName, rejected) }
     }
 
     fun loadObservationDetail(detectionId: Long, observationId: Long) {
@@ -1053,6 +1071,7 @@ class ReviewViewModel(
         requireNotNull(_state.value.audioPath) { "Audio file is missing" }
 
     fun play() {
+        clipJob?.cancel()
         scope.launch {
             val path = try {
                 currentProfileAudioPath()
@@ -1063,8 +1082,32 @@ class ReviewViewModel(
             player.start(path)
         }
     }
-    fun pause() { player.pause() }
-    fun seekTo(ms: Long) { player.seekTo(ms) }
+    fun pause() {
+        clipJob?.cancel()
+        player.pause()
+    }
+
+    fun seekTo(ms: Long) {
+        clipJob?.cancel()
+        player.seekTo(ms)
+    }
+
+    /** Plays [clip] alone: starts at its beginning and pauses at its end. */
+    fun playClip(clip: ClipRange) {
+        clipJob?.cancel()
+        val path = _state.value.audioPath ?: return
+        player.start(path, fromMs = clip.startMs)
+        clipJob = scope.launch {
+            // The player seeks asynchronously: a stale position past the end must not stop the clip at once.
+            player.position.first { it in clip.startMs until clip.endMs }
+            // The stored duration can exceed the file's real one: playback completing also ends the clip.
+            player.position.first { pos ->
+                val fileEnd = player.durationMs.value
+                pos >= clip.endMs || (fileEnd > 0L && pos >= fileEnd)
+            }
+            player.pause()
+        }
+    }
 
     /**
      * Sets [_highlight] to [id] and auto-clears it after [HighlightDurationMs] ms.
@@ -1092,7 +1135,7 @@ class ReviewViewModel(
         val row = _state.value.species.firstOrNull {
             it.taxonScientificName == prediction.taxonScientificName
         } ?: return
-        player.seekTo(prediction.startMs)
+        seekTo(prediction.startMs)
         highlight(row.detectionId)
     }
 
@@ -1412,6 +1455,7 @@ class ReviewViewModelFactory @Inject constructor(
         visualsCoordinator = visualsCoordinator,
         queue = queue,
         externalScope = externalScope,
+        speciesLayoutFlow = settings.speciesLayout,
     )
 }
 

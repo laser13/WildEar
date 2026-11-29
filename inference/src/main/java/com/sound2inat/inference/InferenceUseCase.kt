@@ -62,11 +62,14 @@ class DefaultInferenceUseCase(
         birdNetMeta = birdNetMeta,
     )
 
+    private val geoPriors = BirdNetGeoPriors(birdNetMeta, settings)
+
     override val perchAnalysis: PerchAnalysisJob = ProductionPerchAnalysisJob(
         models = models,
         modelManager = modelManager,
         settings = settings,
         yamNetGate = yamNetGate,
+        geoPriors = geoPriors::forRecording,
     )
 
     override val perchReanalysis: PerchAnalysisJob = ProductionPerchAnalysisJob(
@@ -74,6 +77,7 @@ class DefaultInferenceUseCase(
         modelManager = modelManager,
         settings = settings,
         yamNetGate = null,
+        geoPriors = geoPriors::forRecording,
     )
 }
 
@@ -221,9 +225,9 @@ internal class ProductionInferenceJob(
  * Production [PerchAnalysisJob]. Resolves the Perch [BioacousticModel] from the
  * injected list, ensures the artifact is installed, and runs
  * [InferenceRunner] over the WAV. The resulting per-window predictions are
- * aggregated with the user's `minConfidenceDisplay` threshold but NOT subjected
- * to the regional filter — Perch covers taxa (frogs, insects, mammals) for
- * which the regional service has no priors yet.
+ * aggregated with the user's `minConfidenceDisplay` threshold. BirdNET geomodel
+ * priors drop species it rates unlikely here this week; species it does not know
+ * (many frogs, insects, mammals Perch covers) are kept.
  */
 internal class ProductionPerchAnalysisJob(
     private val models: List<BioacousticModel>,
@@ -233,6 +237,7 @@ internal class ProductionPerchAnalysisJob(
     /** When true, YAMNet gate is always active and skips predict on DOWNRANK (hard pre-filter). */
     private val hardGate: Boolean = false,
     private val parallelism: Int = 1,
+    private val geoPriors: (suspend (Double?, Double?, Long) -> Map<String, Float>?)? = null,
 ) : PerchAnalysisJob {
 
     @Suppress("TooGenericExceptionCaught")
@@ -284,10 +289,18 @@ internal class ProductionPerchAnalysisJob(
                     "(load+inference, ${preds.size} raw preds)",
             )
             onProgress(1f)
+            val priors = geoPriors?.invoke(latitude, longitude, observedAtMillis)
+            val kept = priors?.let { p -> preds.mapNotNull { it.withPrior(p, keepUnknown = true) } } ?: preds
+            if (kept.size != preds.size) {
+                android.util.Log.i(
+                    "ProductionPerchAnalysisJob",
+                    "${preds.size - kept.size} preds suppressed by regional priors"
+                )
+            }
             val minConf = settings.minConfidenceDisplay.first()
             val minWin = settings.minWindows.first()
             val aggregator = DetectionAggregator(minConfidence = minConf, minWindows = minWin)
-            PerchAnalysisOutcome.Success(aggregator.aggregate(preds))
+            PerchAnalysisOutcome.Success(aggregator.aggregate(kept))
         } catch (t: Throwable) {
             android.util.Log.e("ProductionPerchAnalysisJob", "Perch run failed", t)
             PerchAnalysisOutcome.Failure(t.message ?: t::class.simpleName.orEmpty())

@@ -529,6 +529,7 @@ private class FakeDraftDao : DraftDao {
 }
 
 private class FakeDetectionDao : DetectionDao {
+    override fun setRejected(draftId: String, name: String, rejected: Boolean): Int = 0
     val inserted = mutableListOf<DetectionEntity>()
     override fun insertAll(items: List<DetectionEntity>) { inserted += items }
     override fun observeForDraft(draftId: String): Flow<List<DetectionEntity>> =

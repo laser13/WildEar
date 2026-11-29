@@ -171,4 +171,53 @@ class HomeViewModelTest {
             cancelAndIgnoreRemainingEvents()
         }
     }
+
+    @Test fun `rejected species are left off the recording card`() = runTest {
+        val repo = mockk<DraftRepository>(relaxed = true)
+        every { repo.observeAll() } returns flowOf(emptyList())
+        val modelManager = mockk<ModelManager>(relaxed = true)
+        coEvery { modelManager.stateFor(BirdNetV3.descriptor) } returns ModelInstallState.NotInstalled
+        val detectionDao = mockk<DetectionDao>(relaxed = true)
+        every { detectionDao.observeCountsByDraft() } returns flowOf(emptyList<DraftDetectionCount>())
+        fun det(name: String, rejected: Boolean) = DetectionEntity(
+            draftId = "d1",
+            taxonScientificName = name,
+            taxonCommonName = null,
+            maxConfidence = 0.9f,
+            detectedWindows = 1,
+            firstSeenMs = 0,
+            lastSeenMs = 1,
+            isSelectedByUser = false,
+            isRejectedByUser = rejected,
+        )
+        every { detectionDao.observeForDraft("d1") } returns flowOf(
+            listOf(det("Corvus frugilegus", rejected = true), det("Corvus cornix", rejected = false)),
+        )
+        val inatObservationDao = mockk<InatObservationDao>(relaxed = true)
+        every { inatObservationDao.observeCountsByDraft() } returns flowOf(emptyList<DraftObservationCount>())
+        val taxonPhotoRepository = mockk<TaxonPhotoRepository>(relaxed = true)
+        every { taxonPhotoRepository.observe(any()) } returns flowOf(null)
+        val settings = mockk<Settings>(relaxed = true)
+        every { settings.allowDeleteUploaded } returns flowOf(false)
+        val inferenceQueue = mockk<InferenceQueue>(relaxed = true)
+        every { inferenceQueue.status } returns kotlinx.coroutines.flow.MutableStateFlow(emptyMap())
+        val vm = HomeViewModel(
+            repo = repo,
+            detectionDao = detectionDao,
+            inatObservationDao = inatObservationDao,
+            modelManager = modelManager,
+            taxonPhotoRepository = taxonPhotoRepository,
+            settings = settings,
+            inferenceQueue = inferenceQueue,
+        )
+
+        vm.observeRecordingSpecies("d1").test {
+            assertThat(awaitItem().map { it.scientificName }).containsExactly("Corvus cornix")
+            cancelAndIgnoreRemainingEvents()
+        }
+        vm.observeDetectionCount("d1").test {
+            assertThat(awaitItem()).isEqualTo(1)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
 }

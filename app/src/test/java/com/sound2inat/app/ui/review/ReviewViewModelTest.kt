@@ -2,12 +2,14 @@ package com.sound2inat.app.ui.review
 
 import android.net.Uri
 import com.google.common.truth.Truth.assertThat
+import com.sound2inat.app.data.SpeciesLayout
 import com.sound2inat.app.inference.InferenceQueue
 import com.sound2inat.app.inference.QueuedJob
 import com.sound2inat.audio.SpectrogramDisplayPlane
 import com.sound2inat.audio.SpectrogramPalette
 import com.sound2inat.audio.SpectrogramPreview
 import com.sound2inat.audio.WavWriter
+import com.sound2inat.inat.ClipRange
 import com.sound2inat.inat.RegionFilter
 import com.sound2inat.inat.RegionLookup
 import com.sound2inat.inat.RegionalStatusRepository
@@ -38,6 +40,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -190,6 +193,50 @@ class ReviewViewModelTest {
         }
 
     @Test
+    fun `rejecting a ticked species marks it rejected and unticks it`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val draftId = "d3r"
+            val draftDao = FakeDraftDao().apply {
+                insert(draftFor(draftId, status = DraftStatus.PENDING_REVIEW))
+            }
+            val detectionDao = FakeDetectionDao().apply {
+                insertAll(
+                    listOf(
+                        DetectionEntity(
+                            id = 7L,
+                            draftId = draftId,
+                            taxonScientificName = "Corvus frugilegus",
+                            taxonCommonName = "Rook",
+                            maxConfidence = 0.9f,
+                            detectedWindows = 1,
+                            firstSeenMs = 0L,
+                            lastSeenMs = 3_000L,
+                            isSelectedByUser = true,
+                        ),
+                    ),
+                )
+            }
+            val repo = repo(draftDao, detectionDao)
+            val vm = ReviewViewModel(
+                draftId = draftId,
+                repo = repo,
+                player = FakeAudioPlayer(),
+                inference = noopInference(),
+                queue = makeQueue(draftRepo = repo),
+                ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+                externalScope = backgroundScope,
+            )
+
+            vm.reject("Corvus frugilegus", rejected = true)
+            val rook = vm.state.value.species.single()
+            assertThat(rook.isRejected).isTrue()
+            assertThat(rook.isSelected).isFalse()
+
+            vm.reject("Corvus frugilegus", rejected = false)
+            assertThat(vm.state.value.species.single().isRejected).isFalse()
+        }
+
+    @Test
     fun `save marks draft as reviewed`() = runTest(UnconfinedTestDispatcher()) {
         val draftId = "d4"
         val draftDao = FakeDraftDao().apply {
@@ -261,6 +308,138 @@ class ReviewViewModelTest {
 
         assertThat(player.seekToMs).isEqualTo(12_345L)
         assertThat(player.position.value).isEqualTo(12_345L)
+    }
+
+    private fun TestScope.clipVm(
+        player: FakeAudioPlayer,
+        detectionDao: FakeDetectionDao = FakeDetectionDao(),
+    ): ReviewViewModel {
+        val draftDao = FakeDraftDao().apply {
+            insert(draftFor("dclip", status = DraftStatus.PENDING_REVIEW))
+        }
+        detectionDao.apply {
+            insertAll(
+                listOf(
+                    DetectionEntity(
+                        id = 5L,
+                        draftId = "dclip",
+                        taxonScientificName = "Corvus cornix",
+                        taxonCommonName = null,
+                        maxConfidence = 0.9f,
+                        detectedWindows = 1,
+                        firstSeenMs = 0L,
+                        lastSeenMs = 3_000L,
+                        isSelectedByUser = false,
+                    ),
+                ),
+            )
+        }
+        val repo = repo(draftDao, detectionDao)
+        return ReviewViewModel(
+            draftId = "dclip",
+            repo = repo,
+            player = player,
+            inference = noopInference(),
+            queue = makeQueue(draftRepo = repo),
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+            externalScope = backgroundScope,
+        )
+    }
+
+    @Test
+    fun `speciesLayout follows the setting`() = runTest(UnconfinedTestDispatcher()) {
+        val draftDao = FakeDraftDao().apply { insert(draftFor("dlay", status = DraftStatus.PENDING_REVIEW)) }
+        val repo = repo(draftDao, FakeDetectionDao())
+        val vm = ReviewViewModel(
+            draftId = "dlay",
+            repo = repo,
+            player = FakeAudioPlayer(),
+            inference = noopInference(),
+            queue = makeQueue(draftRepo = repo),
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+            externalScope = backgroundScope,
+            speciesLayoutFlow = flowOf(SpeciesLayout.GRID),
+        )
+
+        assertThat(vm.speciesLayout.value).isEqualTo(SpeciesLayout.GRID)
+    }
+
+    @Test
+    fun `ticking a species focuses its clip preview`() = runTest(UnconfinedTestDispatcher()) {
+        val vm = clipVm(FakeAudioPlayer())
+
+        vm.toggle(5L, selected = true)
+
+        assertThat(vm.state.value.clipFocusId).isEqualTo(5L)
+    }
+
+    @Test
+    fun `playClip starts at the clip start and pauses at its end`() = runTest(UnconfinedTestDispatcher()) {
+        val player = FakeAudioPlayer()
+        val vm = clipVm(player)
+
+        vm.playClip(ClipRange(59_000L, 64_000L))
+        assertThat(player.startedFromMs).isEqualTo(59_000L)
+        player.setPosition(59_000L)
+        player.setPosition(61_000L)
+        assertThat(player.pauseCount).isEqualTo(0)
+        player.setPosition(64_000L)
+        assertThat(player.pauseCount).isEqualTo(1)
+    }
+
+    @Test
+    fun `stale position past the clip end does not stop a new clip`() = runTest(UnconfinedTestDispatcher()) {
+        val player = FakeAudioPlayer()
+        val vm = clipVm(player)
+        player.setPosition(100_000L)
+
+        vm.playClip(ClipRange(59_000L, 64_000L))
+        assertThat(player.pauseCount).isEqualTo(0)
+        player.setPosition(60_000L)
+        player.setPosition(64_000L)
+        assertThat(player.pauseCount).isEqualTo(1)
+    }
+
+    @Test
+    fun `a clip ending past the player's duration still stops at completion`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val player = FakeAudioPlayer()
+            val vm = clipVm(player)
+            player.setDuration(63_990L)
+
+            vm.playClip(ClipRange(59_000L, 64_000L))
+            player.setPosition(60_000L)
+            player.setPosition(63_990L)
+
+            assertThat(player.pauseCount).isEqualTo(1)
+        }
+
+    @Test
+    fun `reject works by species name after re-analysis recreated the rows`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val detectionDao = FakeDetectionDao()
+            val vm = clipVm(FakeAudioPlayer(), detectionDao)
+            val old = detectionDao.listForDraft("dclip").single()
+            detectionDao.deleteForDraft("dclip")
+            detectionDao.insertAll(listOf(old.copy(id = 99L)))
+
+            vm.reject("Corvus cornix", rejected = true)
+
+            assertThat(vm.state.value.species.single().isRejected).isTrue()
+        }
+
+    @Test
+    fun `manual pause cancels clip mode`() = runTest(UnconfinedTestDispatcher()) {
+        val player = FakeAudioPlayer()
+        val vm = clipVm(player)
+
+        vm.playClip(ClipRange(59_000L, 64_000L))
+        player.setPosition(60_000L)
+        vm.pause()
+        vm.play()
+        player.setPosition(64_000L)
+
+        assertThat(player.pauseCount).isEqualTo(1)
     }
 
     @Test
@@ -2397,18 +2576,31 @@ private class FakeAudioPlayer : AudioPlayer {
     override val lastError: StateFlow<String?> = _err
 
     var startedPath: String? = null
+    var startedFromMs: Long? = null
     var paused = false
+    var pauseCount = 0
     var released = false
     var seekToMs: Long? = null
 
-    override fun start(path: String) {
+    /** Like the real player, [start] does not move [position] synchronously. */
+    override fun start(path: String, fromMs: Long?) {
         startedPath = path
+        startedFromMs = fromMs
         _playing.value = true
     }
 
     override fun pause() {
         paused = true
+        pauseCount++
         _playing.value = false
+    }
+
+    fun setPosition(ms: Long) {
+        _position.value = ms
+    }
+
+    fun setDuration(ms: Long) {
+        _duration.value = ms
     }
 
     override fun seekTo(ms: Long) {
@@ -2502,6 +2694,13 @@ private class FakeDraftPhotoDao(private val rows: MutableList<DraftPhotoEntity> 
 }
 
 private class FakeDetectionDao : DetectionDao {
+    override fun setRejected(draftId: String, name: String, rejected: Boolean): Int {
+        val idx = rows.indexOfFirst { it.draftId == draftId && it.taxonScientificName == name }
+        if (idx < 0) return 0
+        rows[idx] = rows[idx].copy(isRejectedByUser = rejected, isSelectedByUser = false)
+        emitter.value = rows.toList()
+        return 1
+    }
     private val rows = mutableListOf<DetectionEntity>()
     private val emitter = MutableStateFlow<List<DetectionEntity>>(emptyList())
     val selections = mutableMapOf<Long, Boolean>()

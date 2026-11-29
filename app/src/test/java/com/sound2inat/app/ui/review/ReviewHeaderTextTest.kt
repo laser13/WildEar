@@ -2,21 +2,26 @@ package com.sound2inat.app.ui.review
 
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
+import java.util.Locale
+import java.util.TimeZone
 
 class ReviewHeaderTextTest {
 
     @Test
-    fun `formats timestamp and gps coordinates in the header text`() {
+    fun `short local date and time, coordinates without a prefix`() {
+        // 2026-11-29 05:25 UTC is 07:25 in Nicosia (UTC+2), as the Home screen shows it.
         val header = reviewHeaderText(
-            recordedAtUtcMs = 0L,
+            recordedAtUtcMs = 1_795_929_900_000L,
             latitude = 12.34567,
             longitude = -98.76543,
+            zone = TimeZone.getTimeZone("Asia/Nicosia"),
+            locale = Locale.US,
         )
 
         assertThat(header).isEqualTo(
             ReviewHeaderText(
-                titleLine = "1970-01-01 00:00",
-                subtitleLine = "GPS: 12.3457, -98.7654",
+                titleLine = "29 Nov, 07:25",
+                subtitleLine = "12.3457, -98.7654",
             ),
         )
     }
