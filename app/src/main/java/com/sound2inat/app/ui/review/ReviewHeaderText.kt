@@ -10,16 +10,19 @@ data class ReviewHeaderText(
     val subtitleLine: String,
 )
 
+/** Short local date and time (the Home screen shows local time too) and bare coordinates. */
 fun reviewHeaderText(
     recordedAtUtcMs: Long,
     latitude: Double?,
     longitude: Double?,
+    zone: TimeZone = TimeZone.getDefault(),
+    locale: Locale = Locale.getDefault(),
 ): ReviewHeaderText {
-    val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).apply {
-        timeZone = TimeZone.getTimeZone("UTC")
+    val timestamp = SimpleDateFormat("d MMM, HH:mm", locale).apply {
+        timeZone = zone
     }.format(Date(recordedAtUtcMs))
     val subtitle = if (latitude != null && longitude != null) {
-        String.format(Locale.US, "GPS: %.4f, %.4f", latitude, longitude)
+        String.format(Locale.US, "%.4f, %.4f", latitude, longitude)
     } else {
         "Location unavailable"
     }
