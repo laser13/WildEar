@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,14 +28,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.CameraAlt
-import androidx.compose.material.icons.outlined.MicNone
-import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -49,7 +44,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -71,13 +65,13 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -88,9 +82,7 @@ import com.sound2inat.app.R
 import com.sound2inat.app.ui.FILE_PROVIDER_AUTHORITY
 import com.sound2inat.app.ui.common.ProgressRow
 import com.sound2inat.app.ui.common.ProgressRowState
-import com.sound2inat.app.ui.common.detectionCardColor
 import com.sound2inat.app.ui.formatDurationMs
-import com.sound2inat.app.ui.theme.iNatGreen
 import com.sound2inat.inat.ClipRange
 import com.sound2inat.inat.INatWebLoginActivity
 import com.sound2inat.inat.SubmissionProgress
@@ -236,6 +228,14 @@ private fun ReviewPage(
     var detailsRow by remember { mutableStateOf<SpeciesRow?>(null) }
     var rejectedExpanded by rememberSaveable { mutableStateOf(false) }
     val photoActions = rememberHabitatPhotoActions(state.draftId, vm)
+    val speciesLayout by vm.speciesLayout.collectAsStateWithLifecycle()
+    val speciesActions = remember(vm) {
+        SpeciesItemActions(
+            onOpen = { detailsRow = it },
+            onToggle = { row, checked -> vm.toggle(row.detectionId, checked) },
+            onToggleHabitatPhoto = { vm.toggleHabitatPhoto(it.detectionId) },
+        )
+    }
     val isAnalysisRunning = state.inferenceProgress != null ||
         state.perchProgress != null ||
         state.queuePosition != null
@@ -253,11 +253,18 @@ private fun ReviewPage(
             TopAppBar(
                 title = {
                     Column {
-                        Text(headerText.titleLine, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            headerText.titleLine,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                         Text(
                             headerText.subtitleLine,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 },
@@ -436,20 +443,15 @@ private fun ReviewPage(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
                 }
-                item { HorizontalDivider() }
 
-                items(likelySpecies, key = { it.detectionId }) { row ->
-                    SpeciesListItem(
-                        row = row,
-                        isHighlighted = highlight == row.detectionId,
-                        uploadedUrl = uploadedUrls[row.taxonScientificName],
-                        onRowClick = { detailsRow = row },
-                        onCheckedChange = { checked -> vm.toggle(row.detectionId, checked) },
-                        hasHabitatPhotos = state.habitatPhotos.isNotEmpty(),
-                        onToggleHabitatPhoto = { vm.toggleHabitatPhoto(row.detectionId) },
-                    )
-                    HorizontalDivider()
-                }
+                speciesItems(
+                    likelySpecies,
+                    speciesLayout,
+                    highlight,
+                    uploadedUrls,
+                    state.habitatPhotos.isNotEmpty(),
+                    speciesActions,
+                )
                 if (likelySpecies.isEmpty() && state.inferenceProgress == null && unlikelySpecies.isEmpty()) {
                     item {
                         Text(
@@ -469,19 +471,14 @@ private fun ReviewPage(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         )
                     }
-                    item { HorizontalDivider() }
-                    items(unlikelySpecies, key = { it.detectionId }) { row ->
-                        SpeciesListItem(
-                            row = row,
-                            isHighlighted = highlight == row.detectionId,
-                            uploadedUrl = uploadedUrls[row.taxonScientificName],
-                            onRowClick = { detailsRow = row },
-                            onCheckedChange = { checked -> vm.toggle(row.detectionId, checked) },
-                            hasHabitatPhotos = state.habitatPhotos.isNotEmpty(),
-                            onToggleHabitatPhoto = { vm.toggleHabitatPhoto(row.detectionId) },
-                        )
-                        HorizontalDivider()
-                    }
+                    speciesItems(
+                        unlikelySpecies,
+                        speciesLayout,
+                        highlight,
+                        uploadedUrls,
+                        state.habitatPhotos.isNotEmpty(),
+                        speciesActions,
+                    )
                 }
 
                 if (rejectedSpecies.isNotEmpty()) {
@@ -1026,133 +1023,6 @@ private fun PlayerControls(
     // Slider removed — the spectrogram already shows position via the red
     // cursor line, and tap-to-seek on the spectrogram itself replaces the
     // drag-to-seek functionality. See WaveformAndSpectrogram.
-}
-
-@Suppress("FunctionNaming")
-@Composable
-private fun RegionalStatusIcon(status: RegionalStatus) {
-    val tint = when (status) {
-        RegionalStatus.CONFIRMED -> MaterialTheme.colorScheme.primary
-        RegionalStatus.NOT_CONFIRMED -> MaterialTheme.colorScheme.error
-        RegionalStatus.UNVERIFIED -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    val desc = when (status) {
-        RegionalStatus.CONFIRMED -> stringResource(R.string.cd_region_confirmed)
-        RegionalStatus.NOT_CONFIRMED -> stringResource(R.string.cd_region_not_confirmed)
-        RegionalStatus.UNVERIFIED -> stringResource(R.string.cd_region_unverified)
-    }
-    Icon(
-        imageVector = Icons.Outlined.Public,
-        contentDescription = desc,
-        tint = tint,
-        modifier = Modifier.size(16.dp),
-    )
-}
-
-@Suppress("FunctionNaming", "LongMethod")
-@Composable
-private fun SpeciesListItem(
-    row: SpeciesRow,
-    isHighlighted: Boolean,
-    uploadedUrl: String?,
-    onRowClick: () -> Unit,
-    onCheckedChange: (Boolean) -> Unit,
-    hasHabitatPhotos: Boolean = false,
-    onToggleHabitatPhoto: () -> Unit = {},
-) {
-    val tintColor = detectionCardColor(likely = row.regionalStatus != RegionalStatus.NOT_CONFIRMED)
-    val containerColor = if (isHighlighted) MaterialTheme.colorScheme.primaryContainer else tintColor
-    val context = LocalContext.current
-    ListItem(
-        modifier = Modifier
-            .clickable { onRowClick() }
-            .background(containerColor),
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        leadingContent = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                if (uploadedUrl == null) {
-                    Checkbox(
-                        checked = row.isSelected,
-                        onCheckedChange = onCheckedChange,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(PHOTO_SIZE_DP.dp)
-                        .clip(RoundedCornerShape(PHOTO_CORNER_DP.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (row.taxonPhotoUrl != null) {
-                        AsyncImage(
-                            model = row.taxonPhotoUrl,
-                            contentDescription = null,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop,
-                        )
-                    } else {
-                        Icon(
-                            Icons.Outlined.MicNone,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                }
-            }
-        },
-        headlineContent = {
-            Text(row.taxonCommonName ?: row.taxonScientificName)
-        },
-        supportingContent = {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    row.taxonScientificName,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                row.regionalStatus?.let { RegionalStatusIcon(it) }
-            }
-        },
-        trailingContent = {
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    speciesRowTrailingLabel(row.maxConfidence, row.detectedWindows),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                if (uploadedUrl != null) {
-                    Icon(
-                        Icons.Filled.Eco,
-                        contentDescription = stringResource(R.string.cd_uploaded_to_inat),
-                        tint = iNatGreen,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                if (hasHabitatPhotos) {
-                    IconButton(onClick = onToggleHabitatPhoto) {
-                        Icon(
-                            imageVector = if (row.includeHabitatPhoto) {
-                                Icons.Filled.CameraAlt
-                            } else {
-                                Icons.Outlined.CameraAlt
-                            },
-                            contentDescription = stringResource(R.string.label_include_habitat_photo),
-                            tint = if (row.includeHabitatPhoto) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-            }
-        },
-    )
 }
 
 @Suppress("FunctionNaming")
