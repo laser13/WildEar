@@ -225,12 +225,12 @@ class ReviewViewModelTest {
                 externalScope = backgroundScope,
             )
 
-            vm.reject(7L, rejected = true)
+            vm.reject("Corvus frugilegus", rejected = true)
             val rook = vm.state.value.species.single()
             assertThat(rook.isRejected).isTrue()
             assertThat(rook.isSelected).isFalse()
 
-            vm.reject(7L, rejected = false)
+            vm.reject("Corvus frugilegus", rejected = false)
             assertThat(vm.state.value.species.single().isRejected).isFalse()
         }
 
@@ -308,11 +308,14 @@ class ReviewViewModelTest {
         assertThat(player.position.value).isEqualTo(12_345L)
     }
 
-    private fun TestScope.clipVm(player: FakeAudioPlayer): ReviewViewModel {
+    private fun TestScope.clipVm(
+        player: FakeAudioPlayer,
+        detectionDao: FakeDetectionDao = FakeDetectionDao(),
+    ): ReviewViewModel {
         val draftDao = FakeDraftDao().apply {
             insert(draftFor("dclip", status = DraftStatus.PENDING_REVIEW))
         }
-        val detectionDao = FakeDetectionDao().apply {
+        detectionDao.apply {
             insertAll(
                 listOf(
                     DetectionEntity(
@@ -376,6 +379,34 @@ class ReviewViewModelTest {
         player.setPosition(64_000L)
         assertThat(player.pauseCount).isEqualTo(1)
     }
+
+    @Test
+    fun `a clip ending past the player's duration still stops at completion`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val player = FakeAudioPlayer()
+            val vm = clipVm(player)
+            player.setDuration(63_990L)
+
+            vm.playClip(ClipRange(59_000L, 64_000L))
+            player.setPosition(60_000L)
+            player.setPosition(63_990L)
+
+            assertThat(player.pauseCount).isEqualTo(1)
+        }
+
+    @Test
+    fun `reject works by species name after re-analysis recreated the rows`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val detectionDao = FakeDetectionDao()
+            val vm = clipVm(FakeAudioPlayer(), detectionDao)
+            val old = detectionDao.listForDraft("dclip").single()
+            detectionDao.deleteForDraft("dclip")
+            detectionDao.insertAll(listOf(old.copy(id = 99L)))
+
+            vm.reject("Corvus cornix", rejected = true)
+
+            assertThat(vm.state.value.species.single().isRejected).isTrue()
+        }
 
     @Test
     fun `manual pause cancels clip mode`() = runTest(UnconfinedTestDispatcher()) {
@@ -2548,6 +2579,10 @@ private class FakeAudioPlayer : AudioPlayer {
         _position.value = ms
     }
 
+    fun setDuration(ms: Long) {
+        _duration.value = ms
+    }
+
     override fun seekTo(ms: Long) {
         seekToMs = ms
         _position.value = ms
@@ -2639,8 +2674,8 @@ private class FakeDraftPhotoDao(private val rows: MutableList<DraftPhotoEntity> 
 }
 
 private class FakeDetectionDao : DetectionDao {
-    override fun setRejected(id: Long, rejected: Boolean): Int {
-        val idx = rows.indexOfFirst { it.id == id }
+    override fun setRejected(draftId: String, name: String, rejected: Boolean): Int {
+        val idx = rows.indexOfFirst { it.draftId == draftId && it.taxonScientificName == name }
         if (idx < 0) return 0
         rows[idx] = rows[idx].copy(isRejectedByUser = rejected, isSelectedByUser = false)
         emitter.value = rows.toList()

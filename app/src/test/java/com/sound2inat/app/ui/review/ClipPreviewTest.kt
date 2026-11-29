@@ -50,4 +50,28 @@ class ClipPreviewTest {
 
         assertThat(state.clipPreview()).isNull()
     }
+
+    @Test
+    fun `duration shorter than the detections yields no clips instead of crashing`() {
+        val state = ReviewUiState(
+            draftId = "d",
+            durationMs = 3_000L,
+            species = listOf(row(1, ranges = listOf(FragmentRange(5_000, 8_000)))),
+        )
+
+        assertThat(state.clipPreview()?.clips).isEmpty()
+    }
+
+    @Test
+    fun `a species already being uploaded cannot be rejected`() {
+        val uploading = ReviewUiState(
+            draftId = "d",
+            inatSubmission = InatSubmissionState.InProgress,
+            pendingSubmissionSpecies = listOf("Species 1"),
+        )
+
+        assertThat(uploading.canReject("Species 1")).isFalse()
+        assertThat(uploading.canReject("Species 2")).isTrue()
+        assertThat(ReviewUiState(draftId = "d").canReject("Species 1")).isTrue()
+    }
 }

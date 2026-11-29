@@ -139,7 +139,7 @@ class HomeViewModel @Inject constructor(
         detectionDao.observeForDraft(draftId)
             .map { list ->
                 sortRecordingSpecies(
-                    list.map { d ->
+                    list.filterNot { it.isRejectedByUser }.map { d ->
                         RecordingSpeciesItem(
                             scientificName = d.taxonScientificName,
                             commonName = d.taxonCommonName,
@@ -165,7 +165,7 @@ class HomeViewModel @Inject constructor(
 
     fun observeDetectionCount(draftId: String): Flow<Int> =
         detectionDao.observeForDraft(draftId)
-            .map { it.size }
+            .map { list -> list.count { !it.isRejectedByUser } }
             .flowOn(Dispatchers.IO)
 
     fun observeTaxonPhoto(name: String): StateFlow<String?> =

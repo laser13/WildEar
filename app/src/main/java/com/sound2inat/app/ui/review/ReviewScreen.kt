@@ -514,7 +514,7 @@ private fun ReviewPage(
                                     Text(row.taxonCommonName ?: row.taxonScientificName)
                                 },
                                 trailingContent = {
-                                    TextButton(onClick = { vm.reject(row.detectionId, rejected = false) }) {
+                                    TextButton(onClick = { vm.reject(row.taxonScientificName, rejected = false) }) {
                                         Text(stringResource(R.string.btn_restore_species))
                                     }
                                 },
@@ -584,12 +584,13 @@ private fun ReviewPage(
                 vm.highlight(snapshot.detectionId)
             },
             uploadedUrl = obsEntry?.url,
+            canReject = state.canReject(snapshot.taxonScientificName),
             onLoadDetail = obsEntry?.let { { vm.loadObservationDetail(snapshot.detectionId, it.observationId) } },
             exportingAction = state.exportingAction,
             onShareClip = { vm.onShareSpeciesClip(liveRow) },
             onSaveClip = { vm.onSaveSpeciesClip(liveRow) },
             onReject = {
-                vm.reject(snapshot.detectionId, rejected = true)
+                vm.reject(snapshot.taxonScientificName, rejected = true)
                 detailsRow = null
             },
         )

@@ -227,8 +227,8 @@ class DraftRepository(
     suspend fun setSelection(detectionId: Long, selected: Boolean) =
         withContext(ioDispatcher) { detections.setSelected(detectionId, selected) }
 
-    suspend fun setRejected(detectionId: Long, rejected: Boolean) =
-        withContext(ioDispatcher) { detections.setRejected(detectionId, rejected) }
+    suspend fun setRejected(draftId: String, scientificName: String, rejected: Boolean) =
+        withContext(ioDispatcher) { detections.setRejected(draftId, scientificName, rejected) }
 
     /** Detection rows are re-created on every analysis; the user's "not there" marks are carried over by name. */
     private fun rejectedNames(draftId: String): Set<String> =

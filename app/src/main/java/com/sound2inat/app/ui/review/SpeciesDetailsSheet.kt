@@ -56,6 +56,7 @@ internal fun SpeciesDetailsSheet(
     onShareClip: () -> Unit = {},
     onSaveClip: () -> Unit = {},
     onReject: () -> Unit = {},
+    canReject: Boolean = true,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
 
@@ -215,7 +216,7 @@ internal fun SpeciesDetailsSheet(
                 }
             }
 
-            if (uploadedUrl == null) {
+            if (uploadedUrl == null && canReject) {
                 item {
                     TextButton(onClick = onReject) {
                         Text(

@@ -140,12 +140,20 @@ data class ReviewUiState(
 /** The clips [com.sound2inat.inat.INatSubmitter] will upload for one ticked species. */
 data class ClipPreview(val detectionId: Long, val clips: List<ClipRange>)
 
+/** False while [scientificName] is part of the running upload: un-ticking it then would not stop it. */
+fun ReviewUiState.canReject(scientificName: String): Boolean =
+    !(inatSubmission is InatSubmissionState.InProgress && scientificName in pendingSubmissionSpecies.orEmpty())
+
 /** Focused species if still ticked, else the first ticked one; null when nothing is ticked. */
 fun ReviewUiState.clipPreview(): ClipPreview? {
     val row = species.firstOrNull { it.isSelected && it.detectionId == clipFocusId }
         ?: species.firstOrNull { it.isSelected }
         ?: return null
-    val clips = ClipPlanner.plan(row.fragmentRanges, row.firstSeenMs, row.lastSeenMs, durationMs)
+    // Runs inside composition: a stored duration shorter than the detections (wall-clock drift during
+    // recording) makes ClipPlanner throw, which would crash the screen on every open.
+    val clips = runCatching {
+        ClipPlanner.plan(row.fragmentRanges, row.firstSeenMs, row.lastSeenMs, durationMs)
+    }.getOrDefault(emptyList())
     return ClipPreview(row.detectionId, clips)
 }
 

@@ -30,8 +30,8 @@ class DraftRepositoryRegionalStatusTest {
         override fun listForDraft(draftId: String): List<DetectionEntity> =
             rows.filter { it.draftId == draftId }
         override fun setSelected(id: Long, selected: Boolean): Int = 0
-        override fun setRejected(id: Long, rejected: Boolean): Int {
-            val i = rows.indexOfFirst { it.id == id }
+        override fun setRejected(draftId: String, name: String, rejected: Boolean): Int {
+            val i = rows.indexOfFirst { it.draftId == draftId && it.taxonScientificName == name }
             if (i < 0) return 0
             rows[i] = rows[i].copy(isRejectedByUser = rejected, isSelectedByUser = false)
             emitter.value = rows.toList()
@@ -283,7 +283,7 @@ class DraftRepositoryRegionalStatusTest {
             "3.0.1",
             listOf(detection("Corvus frugilegus"), detection("Corvus cornix"))
         )
-        repo.setRejected(det.rows.first { it.taxonScientificName == "Corvus frugilegus" }.id, true)
+        repo.setRejected("d1", "Corvus frugilegus", true)
 
         repo.mergeAndPersist("d1", "perch_v2", "2", listOf(detection("Corvus frugilegus")))
 
@@ -299,7 +299,7 @@ class DraftRepositoryRegionalStatusTest {
             "3.0.1",
             listOf(detection("Corvus frugilegus"), detection("Corvus cornix"))
         )
-        repo.setRejected(det.rows.first { it.taxonScientificName == "Corvus frugilegus" }.id, true)
+        repo.setRejected("d1", "Corvus frugilegus", true)
 
         repo.attachDetections(
             "d1",

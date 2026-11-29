@@ -485,8 +485,8 @@ class ReviewViewModel(
         scope.launch { repo.setSelection(detectionId, selected) }
     }
 
-    fun reject(detectionId: Long, rejected: Boolean) {
-        scope.launch { repo.setRejected(detectionId, rejected) }
+    fun reject(scientificName: String, rejected: Boolean) {
+        scope.launch { repo.setRejected(draftId, scientificName, rejected) }
     }
 
     fun loadObservationDetail(detectionId: Long, observationId: Long) {
@@ -1092,7 +1092,11 @@ class ReviewViewModel(
         clipJob = scope.launch {
             // The player seeks asynchronously: a stale position past the end must not stop the clip at once.
             player.position.first { it in clip.startMs until clip.endMs }
-            player.position.first { it >= clip.endMs }
+            // The stored duration can exceed the file's real one: playback completing also ends the clip.
+            player.position.first { pos ->
+                val fileEnd = player.durationMs.value
+                pos >= clip.endMs || (fileEnd > 0L && pos >= fileEnd)
+            }
             player.pause()
         }
     }
