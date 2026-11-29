@@ -202,7 +202,14 @@ private fun SpeciesGridTile(
     Column(
         modifier = modifier
             .clip(shape)
-            .then(if (row.isSelected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape) else Modifier)
+            // Uploaded species can't be (de)selected, so no "goes into the next upload" border for them.
+            .then(
+                if (row.isSelected && !uploaded) {
+                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
+                } else {
+                    Modifier
+                },
+            )
             .background(containerColor(row, highlighted))
             .clickable { actions.onOpen(row) },
     ) {
@@ -213,7 +220,7 @@ private fun SpeciesGridTile(
         ) {
             SpeciesPhoto(row = row, modifier = Modifier.fillMaxSize())
             if (hasHabitatPhotos) {
-                Box(Modifier.align(Alignment.TopStart)) { HabitatPhotoToggle(row, actions) }
+                Box(Modifier.align(Alignment.TopStart)) { HabitatPhotoToggle(row, actions, onPhoto = true) }
             }
             Box(
                 modifier = Modifier
@@ -333,7 +340,16 @@ private fun UploadedBadge() {
 
 @Suppress("FunctionNaming")
 @Composable
-private fun HabitatPhotoToggle(row: SpeciesRow, actions: SpeciesItemActions) {
+private fun HabitatPhotoToggle(row: SpeciesRow, actions: SpeciesItemActions, onPhoto: Boolean = false) {
+    // Over a photo the icon gets the same scrim as the selection badge, otherwise it vanishes on dark/busy photos.
+    val scrim = if (onPhoto) {
+        Modifier
+            .size(BADGE_DP.dp + 6.dp)
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = SCRIM_ALPHA), CircleShape)
+            .padding(4.dp)
+    } else {
+        Modifier.size(20.dp)
+    }
     IconButton(onClick = { actions.onToggleHabitatPhoto(row) }) {
         Icon(
             imageVector = if (row.includeHabitatPhoto) Icons.Filled.CameraAlt else Icons.Outlined.CameraAlt,
@@ -343,7 +359,7 @@ private fun HabitatPhotoToggle(row: SpeciesRow, actions: SpeciesItemActions) {
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
-            modifier = Modifier.size(20.dp),
+            modifier = scrim,
         )
     }
 }
@@ -375,6 +391,6 @@ private const val GROUP_CORNER_DP = 16
 private const val ROW_MIN_HEIGHT_DP = 64
 private const val COMPACT_PHOTO_DP = 48
 private const val GRID_PHOTO_HEIGHT_DP = 96
-private const val TOUCH_TARGET_DP = 44
+private const val TOUCH_TARGET_DP = 48
 private const val BADGE_DP = 22
 private const val SCRIM_ALPHA = 0.72f

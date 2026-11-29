@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -250,7 +251,7 @@ internal fun WaveformAndSpectrogram(
                 rangeSpec = spectrogramConfig.effectiveRangeSpec,
                 modifier = Modifier
                     .align(Alignment.CenterStart)
-                    .width(AXIS_WIDTH.dp)
+                    .widthIn(min = AXIS_WIDTH.dp)
                     .fillMaxHeight()
                     .background(axisBackdrop),
             )
@@ -299,6 +300,7 @@ private fun FrequencyAxis(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
+                softWrap = false,
             )
         }
     }

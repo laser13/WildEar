@@ -17,7 +17,8 @@ class SheetSummaryTest {
 
     @Test
     fun `summary joins confidence, windows and the models that heard it`() {
-        assertThat(sheetSummary(row, listOf("Perch"))).isEqualTo("48% · 2 windows · Perch")
-        assertThat(sheetSummary(row, listOf("BirdNET", "Perch"))).isEqualTo("48% · 2 windows · BirdNET · Perch")
+        assertThat(sheetSummary(row, "2 windows", listOf("Perch"))).isEqualTo("48% · 2 windows · Perch")
+        assertThat(sheetSummary(row, "2 windows", listOf("BirdNET", "Perch")))
+            .isEqualTo("48% · 2 windows · BirdNET · Perch")
     }
 }

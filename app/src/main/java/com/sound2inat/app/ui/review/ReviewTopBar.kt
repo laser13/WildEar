@@ -1,5 +1,6 @@
 package com.sound2inat.app.ui.review
 
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddAPhoto
 import androidx.compose.material.icons.outlined.Delete
@@ -8,6 +9,7 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -19,7 +21,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.sound2inat.app.R
 
 /** Camera and gallery icons plus a «⋮» menu holding the less frequent recording actions. */
@@ -41,7 +45,12 @@ fun ReviewTopBarActions(
     }
     var menuOpen by remember { mutableStateOf(false) }
     IconButton(onClick = { menuOpen = true }) {
-        Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.cd_more))
+        // Share/Save recording live in the menu, so the export spinner replaces the «⋮» icon.
+        if (exporting is ExportingAction.FullRecordingShare || exporting is ExportingAction.FullRecordingSave) {
+            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+        } else {
+            Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.cd_more))
+        }
     }
     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
         val idle = exporting == null

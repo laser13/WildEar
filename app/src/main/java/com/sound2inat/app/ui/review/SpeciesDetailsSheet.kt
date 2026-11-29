@@ -8,18 +8,20 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.FileDownload
@@ -30,6 +32,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -45,6 +48,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -98,28 +103,35 @@ internal fun SpeciesDetailsSheet(
                         .fillMaxWidth()
                         .padding(top = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val busy = exportingAction != null
-                    SheetAction(
+                    SheetIconAction(
                         label = stringResource(R.string.btn_share_clip_short),
                         icon = Icons.Outlined.Share,
                         loading = (exportingAction as? ExportingAction.SpeciesClipShare)?.detectionId == row.detectionId,
                         enabled = !busy,
                         onClick = onShareClip,
                     )
-                    SheetAction(
+                    SheetIconAction(
                         label = stringResource(R.string.btn_save_clip_short),
                         icon = Icons.Outlined.FileDownload,
                         loading = (exportingAction as? ExportingAction.SpeciesClipSave)?.detectionId == row.detectionId,
                         enabled = !busy,
                         onClick = onSaveClip,
                     )
-                    if (uploadedUrl == null && canReject) {
-                        SheetAction(
+                    Spacer(Modifier.weight(1f))
+                    if (uploadedUrl != null) {
+                        val uriHandler = LocalUriHandler.current
+                        SheetTextAction(
+                            label = stringResource(R.string.btn_open_inat),
+                            icon = Icons.AutoMirrored.Outlined.OpenInNew,
+                            onClick = { uriHandler.openUri(uploadedUrl) },
+                        )
+                    } else if (canReject) {
+                        SheetTextAction(
                             label = stringResource(R.string.btn_reject_species_short),
                             icon = Icons.Outlined.Block,
-                            loading = false,
-                            enabled = true,
                             onClick = onReject,
                             danger = true,
                         )
@@ -350,7 +362,11 @@ private fun SheetHeader(row: SpeciesRow) {
                 )
             }
             Text(
-                sheetSummary(row, sourceNames(row)),
+                sheetSummary(
+                    row,
+                    pluralStringResource(R.plurals.sheet_windows, row.detectedWindows, row.detectedWindows),
+                    sourceNames(row),
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -365,47 +381,62 @@ private fun sourceNames(row: SpeciesRow): List<String> = buildList {
     if (ModelIds.PERCH in keys) add(stringResource(R.string.sheet_label_perch))
 }
 
-/** "48% · 2 windows · Perch" */
-internal fun sheetSummary(row: SpeciesRow, sources: List<String>): String =
-    (listOf("${(row.maxConfidence * SHEET_PERCENT).toInt()}%", "${row.detectedWindows} windows") + sources)
+/** "48% · 2 windows · Perch"; [windows] is the localized plural for the window count. */
+internal fun sheetSummary(row: SpeciesRow, windows: String, sources: List<String>): String =
+    (listOf("${(row.maxConfidence * SHEET_PERCENT).toInt()}%", windows) + sources)
         .joinToString(" · ")
 
-@Suppress("FunctionNaming", "LongParameterList")
+/** Square icon-only action; [label] is read by TalkBack. */
+@Suppress("FunctionNaming")
 @Composable
-private fun RowScope.SheetAction(
+private fun SheetIconAction(
     label: String,
     icon: ImageVector,
     loading: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
+) {
+    FilledTonalIconButton(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.size(SHEET_ACTION_HEIGHT_DP.dp),
+    ) {
+        if (loading) {
+            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+        } else {
+            Icon(icon, contentDescription = label)
+        }
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun SheetTextAction(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
     danger: Boolean = false,
 ) {
     val colors = if (danger) {
+        // Muted red as in the mockup: a translucent error tint instead of the saturated errorContainer.
         ButtonDefaults.filledTonalButtonColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer,
-            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+            containerColor = MaterialTheme.colorScheme.error.copy(alpha = DANGER_CONTAINER_ALPHA),
+            contentColor = MaterialTheme.colorScheme.error,
         )
     } else {
         ButtonDefaults.filledTonalButtonColors()
     }
     FilledTonalButton(
         onClick = onClick,
-        enabled = enabled,
         colors = colors,
         shape = RoundedCornerShape(16.dp),
-        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-        modifier = Modifier
-            .weight(1f)
-            .height(SHEET_ACTION_HEIGHT_DP.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        modifier = Modifier.heightIn(min = SHEET_ACTION_HEIGHT_DP.dp),
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (loading) {
-                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-            } else {
-                Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
-            }
-            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
-        }
+        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
     }
 }
 
@@ -431,15 +462,26 @@ private fun ModelBar(name: String, confidence: Float?) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(MODEL_NAME_WIDTH_DP.dp))
+        // widthIn + softWrap=false: at a large system font scale the text widens the column instead of wrapping.
+        Text(
+            name,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.widthIn(min = MODEL_NAME_WIDTH_DP.dp),
+        )
         LinearProgressIndicator(
             progress = { confidence ?: 0f },
             modifier = Modifier.weight(1f),
+            gapSize = 0.dp,
+            drawStopIndicator = {},
         )
         Text(
             confidence?.let { "${(it * SHEET_PERCENT).toInt()}%" } ?: "—",
             style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.width(MODEL_VALUE_WIDTH_DP.dp),
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.widthIn(min = MODEL_VALUE_WIDTH_DP.dp),
             textAlign = TextAlign.End,
         )
     }
@@ -501,6 +543,7 @@ internal fun mergeRanges(ranges: List<SpeciesTimeRange>): List<SpeciesTimeRange>
 
 private const val SHEET_PERCENT = 100f
 private const val SHEET_PHOTO_DP = 68
-private const val SHEET_ACTION_HEIGHT_DP = 64
-private const val MODEL_NAME_WIDTH_DP = 72
+private const val SHEET_ACTION_HEIGHT_DP = 56
+private const val DANGER_CONTAINER_ALPHA = 0.16f
+private const val MODEL_NAME_WIDTH_DP = 84
 private const val MODEL_VALUE_WIDTH_DP = 44

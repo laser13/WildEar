@@ -29,7 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -39,7 +38,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -420,15 +418,6 @@ private fun ReviewPage(
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         )
-                    }
-                }
-                if (state.inatObservations.isNotEmpty()) {
-                    item {
-                        UploadedBanner(
-                            observations = state.inatObservations,
-                            speciesRows = state.species,
-                        )
-                        HorizontalDivider()
                     }
                 }
                 val (rejectedSpecies, activeSpecies) = state.species.partition { it.isRejected }
@@ -914,59 +903,6 @@ private fun IncompleteObservationsBanner(
                 }
             },
         )
-    }
-}
-
-@Suppress("FunctionNaming")
-@Composable
-private fun UploadedBanner(
-    observations: List<InatObsEntry>,
-    speciesRows: List<SpeciesRow>,
-) {
-    val uriHandler = LocalUriHandler.current
-    val commonNameByScientific = remember(speciesRows) {
-        speciesRows.associate { it.taxonScientificName to it.taxonCommonName }
-    }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(
-                Icons.Filled.Eco,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(16.dp),
-            )
-            Text(
-                pluralStringResource(R.plurals.review_obs_uploaded, observations.size, observations.size),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-        observations.forEach { (scientificName, _, url) ->
-            val commonName = commonNameByScientific[scientificName]
-            val displayName = if (commonName != null) "$commonName · $scientificName" else scientificName
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    displayName,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = { uriHandler.openUri(url) }) {
-                    Text(stringResource(R.string.btn_view), style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
     }
 }
 

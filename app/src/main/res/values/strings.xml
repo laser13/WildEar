@@ -130,6 +130,11 @@
     <string name="btn_share_clip_short">Share clip</string>
     <string name="btn_save_clip_short">Save clip</string>
     <string name="btn_reject_species_short">Not there</string>
+    <string name="btn_open_inat">iNaturalist</string>
+    <plurals name="sheet_windows">
+        <item quantity="one">%1$d window</item>
+        <item quantity="other">%1$d windows</item>
+    </plurals>
     <string name="review_rejected_section">Not present (%1$d)</string>
 
     <!-- Species details sheet -->
@@ -229,10 +234,6 @@
         <item quantity="other">%1$d recordings with iNaturalist observations will be kept. You can allow deleting them in Settings.</item>
     </plurals>
 
-    <plurals name="review_obs_uploaded">
-        <item quantity="one">1 observation already uploaded</item>
-        <item quantity="other">%1$d observations already uploaded</item>
-    </plurals>
 
     <plurals name="review_submit_selected">
         <item quantity="one">Submit 1 selected</item>
