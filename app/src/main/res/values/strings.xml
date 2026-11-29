@@ -120,6 +120,11 @@
     <string name="settings_species_layout">Species list</string>
     <string name="species_layout_compact">Compact</string>
     <string name="species_layout_grid">Photo grid</string>
+    <string name="menu_share_recording">Share recording</string>
+    <string name="menu_save_recording">Save recording</string>
+    <string name="menu_spectrogram_settings">Spectrogram settings</string>
+    <string name="menu_delete_recording">Delete recording</string>
+    <string name="cd_more">More</string>
     <string name="review_rejected_section">Not present (%1$d)</string>
 
     <!-- Species details sheet -->

@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -30,27 +29,21 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.CameraAlt
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.MicNone
-import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -97,7 +90,6 @@ import com.sound2inat.app.ui.common.ProgressRow
 import com.sound2inat.app.ui.common.ProgressRowState
 import com.sound2inat.app.ui.common.detectionCardColor
 import com.sound2inat.app.ui.formatDurationMs
-import com.sound2inat.app.ui.photos.rememberGalleryPicker
 import com.sound2inat.app.ui.theme.iNatGreen
 import com.sound2inat.inat.ClipRange
 import com.sound2inat.inat.INatWebLoginActivity
@@ -107,7 +99,6 @@ import com.sound2inat.storage.DraftPhotoEntity
 import com.sound2inat.storage.DraftStatus
 import kotlinx.coroutines.launch
 import java.io.File
-import java.util.UUID
 
 /**
  * Outer Review screen — owns the [HorizontalPager] over every saved draft
@@ -244,6 +235,7 @@ private fun ReviewPage(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var detailsRow by remember { mutableStateOf<SpeciesRow?>(null) }
     var rejectedExpanded by rememberSaveable { mutableStateOf(false) }
+    val photoActions = rememberHabitatPhotoActions(state.draftId, vm)
     val isAnalysisRunning = state.inferenceProgress != null ||
         state.perchProgress != null ||
         state.queuePosition != null
@@ -278,9 +270,14 @@ private fun ReviewPage(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { showDeleteConfirm = true }) {
-                        Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.cd_delete))
-                    }
+                    ReviewTopBarActions(
+                        photoActions = photoActions,
+                        exporting = state.exportingAction,
+                        onShare = vm::onShareFullRecording,
+                        onSave = vm::onSaveFullRecording,
+                        onSpectrogramSettings = { settingsSheetVisible = true },
+                        onDelete = { showDeleteConfirm = true },
+                    )
                 },
             )
         },
@@ -317,13 +314,7 @@ private fun ReviewPage(
                     }
                 }
                 item {
-                    PlayerControls(
-                        state = state,
-                        vm = vm,
-                        onSettingsClick = {
-                            settingsSheetVisible = true
-                        },
-                    )
+                    PlayerControls(state = state, vm = vm)
                 }
                 item {
                     val clipPreview = state.clipPreview()
@@ -345,7 +336,6 @@ private fun ReviewPage(
                 }
                 item {
                     HabitatPhotoStrip(
-                        draftId = state.draftId,
                         photos = state.habitatPhotos,
                         vm = vm,
                     )
@@ -988,7 +978,6 @@ private fun UploadedBanner(
 private fun PlayerControls(
     state: ReviewUiState,
     vm: ReviewViewModel,
-    onSettingsClick: () -> Unit,
 ) {
     // Collect playback from its own StateFlow so position ticks (~20 Hz during
     // playback) do not recompose the entire ReviewPage via _state updates.
@@ -1004,10 +993,13 @@ private fun PlayerControls(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(start = 12.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            IconButton(onClick = { if (isPlaying) vm.pause() else vm.play() }) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            FilledIconButton(
+                onClick = { if (isPlaying) vm.pause() else vm.play() },
+                modifier = Modifier.size(PLAY_BUTTON_DP.dp),
+            ) {
                 Icon(
                     if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                     contentDescription = if (isPlaying) {
@@ -1017,31 +1009,15 @@ private fun PlayerControls(
                     },
                 )
             }
-            Text("${formatDurationMs(positionMs)} / ${formatDurationMs(state.durationMs)}")
-            val isExporting = state.exportingAction != null
-            IconButton(
-                onClick = { vm.onShareFullRecording() },
-                enabled = !isExporting,
-            ) {
-                if (state.exportingAction is ExportingAction.FullRecordingShare) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                } else {
-                    Icon(Icons.Outlined.Share, contentDescription = stringResource(R.string.cd_share_recording))
-                }
-            }
-            IconButton(
-                onClick = { vm.onSaveFullRecording() },
-                enabled = !isExporting,
-            ) {
-                if (state.exportingAction is ExportingAction.FullRecordingSave) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                } else {
-                    Icon(Icons.Outlined.FileDownload, contentDescription = stringResource(R.string.cd_save_recording))
-                }
-            }
-            IconButton(onClick = onSettingsClick) {
-                Icon(Icons.Outlined.Settings, contentDescription = stringResource(R.string.cd_settings))
-            }
+            LinearProgressIndicator(
+                progress = { (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) },
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                "${formatDurationMs(positionMs)} / ${formatDurationMs(state.durationMs)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         if (playback is PlaybackState.Error) {
             Text((playback as PlaybackState.Error).message, color = MaterialTheme.colorScheme.error)
@@ -1179,79 +1155,21 @@ private fun SpeciesListItem(
     )
 }
 
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("FunctionNaming")
 @Composable
 private fun HabitatPhotoStrip(
-    draftId: String,
     photos: List<DraftPhotoEntity>,
     vm: ReviewViewModel,
 ) {
-    val context = LocalContext.current
-    var pendingPhotoId by remember { mutableStateOf<String?>(null) }
-    var pendingPhotoPath by remember { mutableStateOf<String?>(null) }
-
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
-        val id = pendingPhotoId
-        val path = pendingPhotoPath
-        if (success && id != null && path != null) {
-            vm.onPhotoTaken(draftId, id, path)
-        }
-        pendingPhotoId = null
-        pendingPhotoPath = null
-    }
-    val openGallery = rememberGalleryPicker { uris ->
-        vm.onGalleryPicked(draftId, uris)
-    }
-
+    // Taking and picking photos lives in the top bar (ReviewTopBarActions); this row only shows them.
+    if (photos.isEmpty()) return
     LazyRow(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // "Add photo" button is always shown first
-        item {
-            Box(
-                modifier = Modifier
-                    .size(HABITAT_PHOTO_SIZE_DP.dp)
-                    .clip(RoundedCornerShape(PHOTO_CORNER_DP.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .clickable {
-                        val newId = UUID.randomUUID().toString()
-                        val (uri, path) = vm.preparePhotoCaptureWithPath(context, draftId, newId)
-                        pendingPhotoId = newId
-                        pendingPhotoPath = path
-                        launcher.launch(uri)
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Filled.AddAPhoto,
-                    contentDescription = stringResource(R.string.cd_take_habitat_photo),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(28.dp),
-                )
-            }
-        }
-        // "Choose from gallery" button
-        item {
-            Box(
-                modifier = Modifier
-                    .size(HABITAT_PHOTO_SIZE_DP.dp)
-                    .clip(RoundedCornerShape(PHOTO_CORNER_DP.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .clickable { openGallery() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Outlined.PhotoLibrary,
-                    contentDescription = stringResource(R.string.cd_pick_habitat_photo_gallery),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(28.dp),
-                )
-            }
-        }
         // Existing photos
         items(photos, key = { it.id }) { photo ->
             Box(
@@ -1302,7 +1220,8 @@ private const val DENOISE_HELP_SIZE_DP = 24
 private const val DENOISE_HELP_ICON_SIZE_DP = 18
 private const val PHOTO_SIZE_DP = 48
 private const val PHOTO_CORNER_DP = 8
-private const val HABITAT_PHOTO_SIZE_DP = 80
+private const val HABITAT_PHOTO_SIZE_DP = 56
+private const val PLAY_BUTTON_DP = 44
 private const val OVERLAY_ALPHA = 0.7f
 
 /** The exact clips the upload will send for the focused species; tapping one plays just that clip. */
