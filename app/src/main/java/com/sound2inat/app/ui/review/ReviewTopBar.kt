@@ -19,7 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -43,7 +43,7 @@ fun ReviewTopBarActions(
     IconButton(onClick = photoActions.pickFromGallery) {
         Icon(Icons.Outlined.PhotoLibrary, contentDescription = stringResource(R.string.cd_pick_habitat_photo_gallery))
     }
-    var menuOpen by remember { mutableStateOf(false) }
+    var menuOpen by rememberSaveable { mutableStateOf(false) }
     IconButton(onClick = { menuOpen = true }) {
         // Share/Save recording live in the menu, so the export spinner replaces the «⋮» icon.
         if (exporting is ExportingAction.FullRecordingShare || exporting is ExportingAction.FullRecordingSave) {

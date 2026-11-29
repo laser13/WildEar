@@ -10,15 +10,18 @@ data class ReviewHeaderText(
     val subtitleLine: String,
 )
 
-/** Short local date and time (the Home screen shows local time too) and bare coordinates. */
+/** Short local date and time (year only when it is not this year) and bare coordinates. */
 fun reviewHeaderText(
     recordedAtUtcMs: Long,
     latitude: Double?,
     longitude: Double?,
     zone: TimeZone = TimeZone.getDefault(),
     locale: Locale = Locale.getDefault(),
+    nowUtcMs: Long = System.currentTimeMillis(),
 ): ReviewHeaderText {
-    val timestamp = SimpleDateFormat("d MMM, HH:mm", locale).apply {
+    val year = SimpleDateFormat("yyyy", locale).apply { timeZone = zone }
+    val sameYear = year.format(Date(recordedAtUtcMs)) == year.format(Date(nowUtcMs))
+    val timestamp = SimpleDateFormat(if (sameYear) "d MMM, HH:mm" else "d MMM yyyy, HH:mm", locale).apply {
         timeZone = zone
     }.format(Date(recordedAtUtcMs))
     val subtitle = if (latitude != null && longitude != null) {

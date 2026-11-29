@@ -45,6 +45,18 @@ class ClipPreviewTest {
     }
 
     @Test
+    fun `species already uploaded get no preview`() {
+        val state = ReviewUiState(
+            draftId = "d",
+            durationMs = 120_000L,
+            species = listOf(row(1)),
+            inatObservations = listOf(InatObsEntry("Species 1", observationId = 5L, url = "https://inat/5")),
+        )
+
+        assertThat(state.clipPreview()).isNull()
+    }
+
+    @Test
     fun `no preview when nothing is ticked`() {
         val state = ReviewUiState(draftId = "d", durationMs = 120_000L, species = listOf(row(1, selected = false)))
 

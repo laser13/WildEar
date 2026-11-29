@@ -29,7 +29,7 @@ import androidx.compose.material.icons.outlined.MicNone
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +41,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -272,12 +274,16 @@ private fun SpeciesGridTile(
 }
 
 @Composable
-private fun selectToggle(row: SpeciesRow, actions: SpeciesItemActions): Modifier =
-    Modifier.toggleable(
-        value = row.isSelected,
-        role = Role.Checkbox,
-        onValueChange = { actions.onToggle(row, it) },
-    )
+private fun selectToggle(row: SpeciesRow, actions: SpeciesItemActions): Modifier {
+    val label = stringResource(R.string.cd_select_species, row.taxonCommonName ?: row.taxonScientificName)
+    return Modifier
+        .toggleable(
+            value = row.isSelected,
+            role = Role.Checkbox,
+            onValueChange = { actions.onToggle(row, it) },
+        )
+        .semantics { contentDescription = label }
+}
 
 @Suppress("FunctionNaming")
 @Composable
@@ -350,7 +356,7 @@ private fun HabitatPhotoToggle(row: SpeciesRow, actions: SpeciesItemActions, onP
     } else {
         Modifier.size(20.dp)
     }
-    IconButton(onClick = { actions.onToggleHabitatPhoto(row) }) {
+    IconToggleButton(checked = row.includeHabitatPhoto, onCheckedChange = { actions.onToggleHabitatPhoto(row) }) {
         Icon(
             imageVector = if (row.includeHabitatPhoto) Icons.Filled.CameraAlt else Icons.Outlined.CameraAlt,
             contentDescription = stringResource(R.string.label_include_habitat_photo),
@@ -366,7 +372,7 @@ private fun HabitatPhotoToggle(row: SpeciesRow, actions: SpeciesItemActions, onP
 
 @Suppress("FunctionNaming")
 @Composable
-internal fun RegionalStatusIcon(status: RegionalStatus) {
+internal fun RegionalStatusIcon(status: RegionalStatus, describe: Boolean = true) {
     val tint = when (status) {
         RegionalStatus.CONFIRMED -> MaterialTheme.colorScheme.primary
         RegionalStatus.NOT_CONFIRMED -> MaterialTheme.colorScheme.error
@@ -374,7 +380,8 @@ internal fun RegionalStatusIcon(status: RegionalStatus) {
     }
     Icon(
         imageVector = Icons.Outlined.Public,
-        contentDescription = stringResource(regionalStatusText(status)),
+        // describe=false where the status text is already shown next to the icon (TalkBack would read it twice).
+        contentDescription = if (describe) stringResource(regionalStatusText(status)) else null,
         tint = tint,
         modifier = Modifier.size(14.dp),
     )

@@ -144,10 +144,13 @@ data class ClipPreview(val detectionId: Long, val clips: List<ClipRange>)
 fun ReviewUiState.canReject(scientificName: String): Boolean =
     !(inatSubmission is InatSubmissionState.InProgress && scientificName in pendingSubmissionSpecies.orEmpty())
 
-/** Focused species if still ticked, else the first ticked one; null when nothing is ticked. */
+/** Focused species if still ticked, else the first ticked one; null when nothing (not yet uploaded) is ticked. */
 fun ReviewUiState.clipPreview(): ClipPreview? {
-    val row = species.firstOrNull { it.isSelected && it.detectionId == clipFocusId }
-        ?: species.firstOrNull { it.isSelected }
+    // Uploaded species stay ticked but will not be uploaded again: no clips to preview for them.
+    val uploaded = inatObservations.mapTo(HashSet()) { it.scientificName }
+    val candidates = species.filter { it.isSelected && it.taxonScientificName !in uploaded }
+    val row = candidates.firstOrNull { it.detectionId == clipFocusId }
+        ?: candidates.firstOrNull()
         ?: return null
     // Runs inside composition: a stored duration shorter than the detections (wall-clock drift during
     // recording) makes ClipPlanner throw, which would crash the screen on every open.
