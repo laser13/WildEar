@@ -160,6 +160,15 @@ fun ReviewUiState.clipPreview(): ClipPreview? {
     return ClipPreview(row.detectionId, clips)
 }
 
+/** What the empty upload-clip row says instead of clips. */
+enum class ClipHint { TICK_A_SPECIES, ALL_UPLOADED }
+
+fun ReviewUiState.clipHint(): ClipHint? = when {
+    clipPreview() != null -> null
+    species.any { it.isSelected } -> ClipHint.ALL_UPLOADED
+    else -> ClipHint.TICK_A_SPECIES
+}
+
 sealed interface PlaybackState {
     data object Idle : PlaybackState
     data class Playing(val positionMs: Long) : PlaybackState

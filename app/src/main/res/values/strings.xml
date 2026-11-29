@@ -126,6 +126,8 @@
     <string name="btn_save_clip_short">Save clip</string>
     <string name="btn_reject_species_short">Not there</string>
     <string name="btn_open_inat">iNaturalist</string>
+    <string name="review_clips_hint_tick">Tick a species to hear the clips that will be uploaded</string>
+    <string name="review_clips_hint_all_uploaded">All ticked species are already uploaded</string>
     <string name="cd_select_species">Select %1$s</string>
     <string name="dialog_delete_habitat_photo_title">Delete this photo?</string>
     <plurals name="sheet_windows">
