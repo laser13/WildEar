@@ -2,6 +2,7 @@ package com.sound2inat.app.ui.review
 
 import android.net.Uri
 import com.google.common.truth.Truth.assertThat
+import com.sound2inat.app.data.SpeciesLayout
 import com.sound2inat.app.inference.InferenceQueue
 import com.sound2inat.app.inference.QueuedJob
 import com.sound2inat.audio.SpectrogramDisplayPlane
@@ -39,6 +40,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -342,6 +344,24 @@ class ReviewViewModelTest {
             ioDispatcher = UnconfinedTestDispatcher(testScheduler),
             externalScope = backgroundScope,
         )
+    }
+
+    @Test
+    fun `speciesLayout follows the setting`() = runTest(UnconfinedTestDispatcher()) {
+        val draftDao = FakeDraftDao().apply { insert(draftFor("dlay", status = DraftStatus.PENDING_REVIEW)) }
+        val repo = repo(draftDao, FakeDetectionDao())
+        val vm = ReviewViewModel(
+            draftId = "dlay",
+            repo = repo,
+            player = FakeAudioPlayer(),
+            inference = noopInference(),
+            queue = makeQueue(draftRepo = repo),
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+            externalScope = backgroundScope,
+            speciesLayoutFlow = flowOf(SpeciesLayout.GRID),
+        )
+
+        assertThat(vm.speciesLayout.value).isEqualTo(SpeciesLayout.GRID)
     }
 
     @Test

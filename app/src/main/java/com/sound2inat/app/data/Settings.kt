@@ -15,6 +15,9 @@ private val Context.dataStore by preferencesDataStore("sound2inat")
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
+/** How the review screen lists detected species. */
+enum class SpeciesLayout { COMPACT, GRID }
+
 class Settings(private val ctx: Context) {
     private object K {
         val MIN_CONF = floatPreferencesKey("min_conf")
@@ -34,6 +37,7 @@ class Settings(private val ctx: Context) {
         val ALLOW_DELETE_UPLOADED = booleanPreferencesKey("allow_delete_uploaded")
         val AUDIO_SOURCE_RAW = booleanPreferencesKey("audio_source_raw")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val SPECIES_LAYOUT = stringPreferencesKey("species_layout")
     }
 
     val minConfidenceDisplay: Flow<Float> = ctx.dataStore.data.map { it[K.MIN_CONF] ?: DEFAULT_MIN_CONF }
@@ -63,6 +67,10 @@ class Settings(private val ctx: Context) {
             "dark" -> ThemeMode.DARK
             else -> ThemeMode.SYSTEM
         }
+    }
+
+    val speciesLayout: Flow<SpeciesLayout> = ctx.dataStore.data.map {
+        if (it[K.SPECIES_LAYOUT] == "grid") SpeciesLayout.GRID else SpeciesLayout.COMPACT
     }
 
     val radarTaxa: Flow<Set<String>> = ctx.dataStore.data.map {
@@ -101,6 +109,10 @@ class Settings(private val ctx: Context) {
     suspend fun setAudioSourceRaw(v: Boolean) { ctx.dataStore.edit { it[K.AUDIO_SOURCE_RAW] = v } }
     suspend fun setThemeMode(v: ThemeMode) {
         ctx.dataStore.edit { it[K.THEME_MODE] = v.name.lowercase() }
+    }
+
+    suspend fun setSpeciesLayout(v: SpeciesLayout) {
+        ctx.dataStore.edit { it[K.SPECIES_LAYOUT] = v.name.lowercase() }
     }
 
     suspend fun setRadarTaxa(v: Set<String>) {

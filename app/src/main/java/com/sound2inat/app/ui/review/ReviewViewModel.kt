@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sound2inat.app.AudioExportManager
 import com.sound2inat.app.data.Settings
+import com.sound2inat.app.data.SpeciesLayout
 import com.sound2inat.app.inference.InferenceQueue
 import com.sound2inat.app.inference.JobStatus
 import com.sound2inat.app.inference.QueuedJob
@@ -167,6 +168,9 @@ class ReviewViewModel(
     private val defaultFilesDir: File? = null,
     private val queue: InferenceQueue,
     externalScope: CoroutineScope? = null,
+    speciesLayoutFlow: kotlinx.coroutines.flow.Flow<SpeciesLayout> = kotlinx.coroutines.flow.flowOf(
+        SpeciesLayout.COMPACT
+    ),
 ) : ViewModel() {
 
     /** Statuses fetched during this VM's lifetime; used to pre-populate rows on DB re-emission. */
@@ -174,6 +178,10 @@ class ReviewViewModel(
 
     private val ownsScope: Boolean = externalScope == null
     private val scope: CoroutineScope = externalScope ?: viewModelScope
+
+    /** Compact rows or photo grid, from Settings. */
+    val speciesLayout: StateFlow<SpeciesLayout> =
+        speciesLayoutFlow.stateIn(scope, SharingStarted.Eagerly, SpeciesLayout.COMPACT)
 
     private val _state = MutableStateFlow(ReviewUiState(draftId = draftId))
     val state: StateFlow<ReviewUiState> = _state.asStateFlow()
@@ -1447,6 +1455,7 @@ class ReviewViewModelFactory @Inject constructor(
         visualsCoordinator = visualsCoordinator,
         queue = queue,
         externalScope = externalScope,
+        speciesLayoutFlow = settings.speciesLayout,
     )
 }
 

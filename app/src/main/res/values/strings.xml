@@ -117,6 +117,9 @@
     <string name="btn_reject_species">Wasn\'t there</string>
     <string name="btn_restore_species">Restore</string>
     <string name="review_upload_clips">Upload clips</string>
+    <string name="settings_species_layout">Species list</string>
+    <string name="species_layout_compact">Compact</string>
+    <string name="species_layout_grid">Photo grid</string>
     <string name="review_rejected_section">Not present (%1$d)</string>
 
     <!-- Species details sheet -->
