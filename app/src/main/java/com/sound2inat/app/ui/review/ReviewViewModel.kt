@@ -371,6 +371,7 @@ class ReviewViewModel(
                             regionalStatus = annotatedStatuses[e.taxonScientificName],
                             observationDetailState = prevDetailStates[e.id] ?: ObservationDetailLoadState.NotLoaded,
                             fragmentRanges = FragmentRanges.decode(e.fragmentRanges),
+                            isRejected = e.isRejectedByUser,
                         )
                     }
                 _state.update { s ->
@@ -477,6 +478,10 @@ class ReviewViewModel(
 
     fun toggle(detectionId: Long, selected: Boolean) {
         scope.launch { repo.setSelection(detectionId, selected) }
+    }
+
+    fun reject(detectionId: Long, rejected: Boolean) {
+        scope.launch { repo.setRejected(detectionId, rejected) }
     }
 
     fun loadObservationDetail(detectionId: Long, observationId: Long) {

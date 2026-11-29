@@ -190,6 +190,50 @@ class ReviewViewModelTest {
         }
 
     @Test
+    fun `rejecting a ticked species marks it rejected and unticks it`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val draftId = "d3r"
+            val draftDao = FakeDraftDao().apply {
+                insert(draftFor(draftId, status = DraftStatus.PENDING_REVIEW))
+            }
+            val detectionDao = FakeDetectionDao().apply {
+                insertAll(
+                    listOf(
+                        DetectionEntity(
+                            id = 7L,
+                            draftId = draftId,
+                            taxonScientificName = "Corvus frugilegus",
+                            taxonCommonName = "Rook",
+                            maxConfidence = 0.9f,
+                            detectedWindows = 1,
+                            firstSeenMs = 0L,
+                            lastSeenMs = 3_000L,
+                            isSelectedByUser = true,
+                        ),
+                    ),
+                )
+            }
+            val repo = repo(draftDao, detectionDao)
+            val vm = ReviewViewModel(
+                draftId = draftId,
+                repo = repo,
+                player = FakeAudioPlayer(),
+                inference = noopInference(),
+                queue = makeQueue(draftRepo = repo),
+                ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+                externalScope = backgroundScope,
+            )
+
+            vm.reject(7L, rejected = true)
+            val rook = vm.state.value.species.single()
+            assertThat(rook.isRejected).isTrue()
+            assertThat(rook.isSelected).isFalse()
+
+            vm.reject(7L, rejected = false)
+            assertThat(vm.state.value.species.single().isRejected).isFalse()
+        }
+
+    @Test
     fun `save marks draft as reviewed`() = runTest(UnconfinedTestDispatcher()) {
         val draftId = "d4"
         val draftDao = FakeDraftDao().apply {
@@ -2502,7 +2546,13 @@ private class FakeDraftPhotoDao(private val rows: MutableList<DraftPhotoEntity> 
 }
 
 private class FakeDetectionDao : DetectionDao {
-    override fun setRejected(id: Long, rejected: Boolean): Int = 0
+    override fun setRejected(id: Long, rejected: Boolean): Int {
+        val idx = rows.indexOfFirst { it.id == id }
+        if (idx < 0) return 0
+        rows[idx] = rows[idx].copy(isRejectedByUser = rejected, isSelectedByUser = false)
+        emitter.value = rows.toList()
+        return 1
+    }
     private val rows = mutableListOf<DetectionEntity>()
     private val emitter = MutableStateFlow<List<DetectionEntity>>(emptyList())
     val selections = mutableMapOf<Long, Boolean>()

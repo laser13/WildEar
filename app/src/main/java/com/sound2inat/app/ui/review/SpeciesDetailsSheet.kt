@@ -55,6 +55,7 @@ internal fun SpeciesDetailsSheet(
     exportingAction: ExportingAction? = null,
     onShareClip: () -> Unit = {},
     onSaveClip: () -> Unit = {},
+    onReject: () -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
 
@@ -210,6 +211,17 @@ internal fun SpeciesDetailsSheet(
                         }
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.btn_save_clip))
+                    }
+                }
+            }
+
+            if (uploadedUrl == null) {
+                item {
+                    TextButton(onClick = onReject) {
+                        Text(
+                            stringResource(R.string.btn_reject_species),
+                            color = MaterialTheme.colorScheme.error,
+                        )
                     }
                 }
             }

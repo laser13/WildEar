@@ -69,6 +69,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -238,6 +239,7 @@ private fun ReviewPage(
     var pickerVisible by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var detailsRow by remember { mutableStateOf<SpeciesRow?>(null) }
+    var rejectedExpanded by rememberSaveable { mutableStateOf(false) }
     val isAnalysisRunning = state.inferenceProgress != null ||
         state.perchProgress != null ||
         state.queuePosition != null
@@ -334,7 +336,7 @@ private fun ReviewPage(
                         onSeek = vm::seekTo,
                         visualsLoading = state.visualsLoading,
                         windowPreds = windowPreds,
-                        species = state.species,
+                        species = state.species.filterNot { it.isRejected },
                         highlight = highlight,
                         selectedStartMs = selectedStartMs,
                         selectedEndMs = selectedEndMs,
@@ -432,7 +434,8 @@ private fun ReviewPage(
                         HorizontalDivider()
                     }
                 }
-                val (likelySpecies, unlikelySpecies) = state.species.partition {
+                val (rejectedSpecies, activeSpecies) = state.species.partition { it.isRejected }
+                val (likelySpecies, unlikelySpecies) = activeSpecies.partition {
                     it.regionalStatus != RegionalStatus.NOT_CONFIRMED
                 }
 
@@ -488,6 +491,35 @@ private fun ReviewPage(
                             onToggleHabitatPhoto = { vm.toggleHabitatPhoto(row.detectionId) },
                         )
                         HorizontalDivider()
+                    }
+                }
+
+                if (rejectedSpecies.isNotEmpty()) {
+                    item("rejected-header") {
+                        TextButton(
+                            onClick = { rejectedExpanded = !rejectedExpanded },
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                        ) {
+                            Text(
+                                stringResource(R.string.review_rejected_section, rejectedSpecies.size) +
+                                    if (rejectedExpanded) " ▴" else " ▾",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (rejectedExpanded) {
+                        items(rejectedSpecies, key = { it.detectionId }) { row ->
+                            ListItem(
+                                headlineContent = {
+                                    Text(row.taxonCommonName ?: row.taxonScientificName)
+                                },
+                                trailingContent = {
+                                    TextButton(onClick = { vm.reject(row.detectionId, rejected = false) }) {
+                                        Text(stringResource(R.string.btn_restore_species))
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -556,6 +588,10 @@ private fun ReviewPage(
             exportingAction = state.exportingAction,
             onShareClip = { vm.onShareSpeciesClip(liveRow) },
             onSaveClip = { vm.onSaveSpeciesClip(liveRow) },
+            onReject = {
+                vm.reject(snapshot.detectionId, rejected = true)
+                detailsRow = null
+            },
         )
     }
 }

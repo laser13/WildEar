@@ -27,6 +27,8 @@ data class SpeciesRow(
     val fragmentRanges: List<FragmentRange> = emptyList(),
     /** Whether the habitat photo strip should be included for this species in the iNat submission. */
     val includeHabitatPhoto: Boolean = true,
+    /** User said this species was not there: hidden from the list and the track, never uploaded. */
+    val isRejected: Boolean = false,
 )
 
 data class InatObsEntry(

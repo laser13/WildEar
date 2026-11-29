@@ -114,6 +114,9 @@
     <string name="cd_save_recording">Save original recording to Downloads</string>
     <string name="btn_share_clip">Share original clip</string>
     <string name="btn_save_clip">Save original clip</string>
+    <string name="btn_reject_species">Wasn\'t there</string>
+    <string name="btn_restore_species">Restore</string>
+    <string name="review_rejected_section">Not present (%1$d)</string>
 
     <!-- Species details sheet -->
     <string name="sheet_model_scores">Model scores</string>
