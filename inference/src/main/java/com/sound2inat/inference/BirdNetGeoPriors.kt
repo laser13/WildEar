@@ -28,9 +28,13 @@ class BirdNetGeoPriors(
     }
 }
 
-/** Null when [priors] rule the species out; otherwise the confidence scaled by its multiplier. */
-fun WindowPrediction.withPrior(priors: Map<String, Float>): WindowPrediction? {
-    val mult = priors[taxonScientificName] ?: 0f
+/**
+ * Null when [priors] rule the species out; otherwise the confidence scaled by its multiplier.
+ * A species missing from [priors] is ruled out, or kept as is with [keepUnknown] — for models whose
+ * label space (frogs, insects) reaches beyond the geomodel's.
+ */
+fun WindowPrediction.withPrior(priors: Map<String, Float>, keepUnknown: Boolean = false): WindowPrediction? {
+    val mult = priors[taxonScientificName] ?: if (keepUnknown) return this else 0f
     return when {
         mult <= 0f -> null
         mult >= 1f -> this

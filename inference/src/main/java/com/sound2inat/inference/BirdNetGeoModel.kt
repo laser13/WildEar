@@ -10,9 +10,9 @@ import java.io.File
 /**
  * BirdNET Geomodel V3 wrapper. Input `[lat, lon, week]` with week 1–48 as is;
  * output one occurrence probability per geomodel species. Species at or above
- * [THRESHOLD] (BirdNET-Analyzer's default) get multiplier 1; everything else —
- * including species the geomodel does not know — is absent and therefore
- * dropped by [withPrior].
+ * [THRESHOLD] (BirdNET-Analyzer's default) get multiplier 1, rarer ones 0;
+ * species the geomodel does not know are absent. [withPrior] drops both 0 and
+ * absent, unless asked to keep unknown species (Perch, see [ProductionPerchAnalysisJob]).
  *
  * Fail-open: any error (model not installed, broken interpreter, label/output
  * size mismatch) returns `null` so the calling pipeline keeps the audio-only
@@ -27,7 +27,7 @@ class BirdNetGeoModel(
     private var interpreter: InterpreterApi? = null
     private var names: List<String> = emptyList()
 
-    /** Scientific name → multiplier (always 1) for species likely here this week; null = no filter. */
+    /** Scientific name → 1 (likely here this week) or 0 (known, unlikely) for every geomodel species; null = no filter. */
     suspend fun priorsByScientificName(
         latitude: Double,
         longitude: Double,
@@ -44,7 +44,7 @@ class BirdNetGeoModel(
             val input = arrayOf(floatArrayOf(latitude.toFloat(), longitude.toFloat(), weekOfYear.toFloat()))
             val output = arrayOf(FloatArray(names.size))
             interp.run(input, output)
-            names.indices.filter { output[0][it] >= THRESHOLD }.associate { names[it] to 1f }
+            names.indices.associate { names[it] to if (output[0][it] >= THRESHOLD) 1f else 0f }
         }
 
     private suspend fun ensureLoadedUnlocked() {
