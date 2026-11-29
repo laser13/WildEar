@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -337,7 +338,10 @@ private fun ReviewPage(
                         selectedClips = clipPreview?.clips.orEmpty(),
                         onWindowTap = vm::onWindowTapped,
                     )
-                    if (clipPreview != null) UploadClipChips(clipPreview.clips, onPlay = vm::playClip)
+                    // The row keeps its height when empty: ticking the first species must not push the list down.
+                    Box(Modifier.heightIn(min = CLIP_ROW_MIN_HEIGHT_DP.dp), contentAlignment = Alignment.CenterStart) {
+                        if (clipPreview != null) UploadClipChips(clipPreview.clips, onPlay = vm::playClip)
+                    }
                 }
                 item {
                     HabitatPhotoStrip(
@@ -969,6 +973,27 @@ private fun HabitatPhotoStrip(
 ) {
     // Taking and picking photos lives in the top bar (ReviewTopBarActions); this row only shows them.
     if (photos.isEmpty()) return
+    var pendingDelete by remember { mutableStateOf<DraftPhotoEntity?>(null) }
+    pendingDelete?.let { photo ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text(stringResource(R.string.dialog_delete_habitat_photo_title)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        vm.onPhotoDeleted(photo.id, photo.photoPath)
+                        pendingDelete = null
+                    },
+                    colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) { Text(stringResource(R.string.btn_delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text(stringResource(R.string.btn_cancel)) }
+            },
+        )
+    }
     LazyRow(
         modifier = Modifier
             .fillMaxWidth()
@@ -989,30 +1014,29 @@ private fun HabitatPhotoStrip(
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
                 )
-                // Delete button overlay
+                // Delete button overlay: 24dp badge, but the whole top-right corner is the touch target.
                 IconButton(
-                    onClick = { vm.onPhotoDeleted(photo.id, photo.photoPath) },
+                    onClick = { pendingDelete = photo },
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .size(24.dp)
-                        .background(
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = OVERLAY_ALPHA),
-                            shape = CircleShape,
-                        ),
+                        .size(DELETE_TOUCH_DP.dp),
                 ) {
                     Icon(
                         Icons.Filled.Close,
                         contentDescription = stringResource(R.string.cd_delete),
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier
+                            .size(24.dp)
+                            .background(
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = OVERLAY_ALPHA),
+                                shape = CircleShape,
+                            )
+                            .padding(4.dp),
                     )
                 }
             }
         }
     }
 }
-
-internal fun speciesRowTrailingLabel(confidence: Float, detectedWindows: Int): String =
-    "${(confidence * PERCENT).toInt()}% ×$detectedWindows"
 
 private fun qualityGradeLabel(grade: String): String = when (grade) {
     "research" -> "Research Grade"
@@ -1024,9 +1048,10 @@ private fun qualityGradeLabel(grade: String): String = when (grade) {
 private const val PERCENT = 100f
 private const val DENOISE_HELP_SIZE_DP = 24
 private const val DENOISE_HELP_ICON_SIZE_DP = 18
-private const val PHOTO_SIZE_DP = 48
 private const val PHOTO_CORNER_DP = 8
 private const val HABITAT_PHOTO_SIZE_DP = 56
+private const val DELETE_TOUCH_DP = 48
+private const val CLIP_ROW_MIN_HEIGHT_DP = 48
 private const val PLAY_BUTTON_DP = 44
 private const val OVERLAY_ALPHA = 0.7f
 

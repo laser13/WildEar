@@ -167,7 +167,8 @@ internal fun SpeciesDetailsSheet(
                 val birdnetConf = row.confidenceBySource[ModelIds.BIRDNET]
                     ?: row.confidenceBySource[ModelIds.LEGACY_BIRDNET]
                 val perchConf = row.confidenceBySource[ModelIds.PERCH]
-                if (row.confidenceBySource.isEmpty()) {
+                // Rows from older model ids have neither key: one overall bar instead of two "—" bars.
+                if (birdnetConf == null && perchConf == null) {
                     ModelBar(stringResource(R.string.sheet_label_confidence), row.maxConfidence)
                 } else {
                     ModelBar(stringResource(R.string.sheet_label_birdnet), birdnetConf)
@@ -187,7 +188,7 @@ internal fun SpeciesDetailsSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        RegionalStatusIcon(status)
+                        RegionalStatusIcon(status, describe = false)
                         Text(
                             stringResource(regionalStatusText(status)),
                             style = MaterialTheme.typography.bodyMedium,

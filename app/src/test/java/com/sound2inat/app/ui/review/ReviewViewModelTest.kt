@@ -443,6 +443,19 @@ class ReviewViewModelTest {
     }
 
     @Test
+    fun `seeking cancels clip mode`() = runTest(UnconfinedTestDispatcher()) {
+        val player = FakeAudioPlayer()
+        val vm = clipVm(player)
+
+        vm.playClip(ClipRange(59_000L, 64_000L))
+        player.setPosition(60_000L)
+        vm.seekTo(10_000L)
+        player.setPosition(64_000L)
+
+        assertThat(player.pauseCount).isEqualTo(0)
+    }
+
+    @Test
     fun `ensureVisuals populates spectrogramPreview and waveformPeaks`() =
         runTest(UnconfinedTestDispatcher()) {
             val draftId = "d7"

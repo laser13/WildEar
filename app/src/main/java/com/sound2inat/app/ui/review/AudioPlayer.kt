@@ -1,6 +1,7 @@
 package com.sound2inat.app.ui.review
 
 import android.media.MediaPlayer
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -10,6 +11,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -51,6 +54,7 @@ interface AudioPlayer {
  */
 class MediaPlayerAudioPlayer(
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.Main),
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : AudioPlayer {
 
     private val _position = MutableStateFlow(0L)
@@ -68,35 +72,20 @@ class MediaPlayerAudioPlayer(
     private var player: MediaPlayer? = null
     private var loadedPath: String? = null
     private var tickJob: Job? = null
+    private val loadMutex = Mutex()
+
+    /** Bumped by every start()/pause(); a start whose number is stale when its load finishes does not play. */
+    private var playRequest = 0
 
     @Suppress("TooGenericExceptionCaught")
     override fun start(path: String, fromMs: Long?) {
+        val request = ++playRequest
         scope.launch {
             try {
-                if (loadedPath != path) {
-                    player?.release()
-                    _position.value = 0L
-                    // setDataSource + prepare both block on file IO; keep them off Main.
-                    val mp = withContext(Dispatchers.IO) {
-                        MediaPlayer().apply {
-                            setDataSource(path)
-                            prepare()
-                        }
-                    }
-                    mp.setOnCompletionListener {
-                        _isPlaying.value = false
-                        _position.value = mp.duration.toLong()
-                    }
-                    mp.setOnErrorListener { _, what, extra ->
-                        _lastError.value = "MediaPlayer error $what/$extra"
-                        _isPlaying.value = false
-                        true
-                    }
-                    player = mp
-                    loadedPath = path
-                    _durationMs.value = mp.duration.toLong()
-                    _lastError.value = null
-                }
+                // One load at a time: two quick taps must not create two MediaPlayers (the first would leak, playing).
+                loadMutex.withLock { if (loadedPath != path) load(path) }
+                // A later start() or pause() arrived while the file was loading: that one wins.
+                if (request != playRequest) return@launch
                 if (fromMs != null) seekTo(fromMs)
                 player?.start()
                 _isPlaying.value = true
@@ -108,7 +97,33 @@ class MediaPlayerAudioPlayer(
         }
     }
 
+    private suspend fun load(path: String) {
+        player?.release()
+        _position.value = 0L
+        // setDataSource + prepare both block on file IO; keep them off Main.
+        val mp = withContext(io) {
+            MediaPlayer().apply {
+                setDataSource(path)
+                prepare()
+            }
+        }
+        mp.setOnCompletionListener {
+            _isPlaying.value = false
+            _position.value = mp.duration.toLong()
+        }
+        mp.setOnErrorListener { _, what, extra ->
+            _lastError.value = "MediaPlayer error $what/$extra"
+            _isPlaying.value = false
+            true
+        }
+        player = mp
+        loadedPath = path
+        _durationMs.value = mp.duration.toLong()
+        _lastError.value = null
+    }
+
     override fun pause() {
+        playRequest++
         player?.takeIf { it.isPlaying }?.pause()
         _isPlaying.value = false
         stopTicking()
