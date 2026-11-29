@@ -125,6 +125,11 @@
     <string name="menu_spectrogram_settings">Spectrogram settings</string>
     <string name="menu_delete_recording">Delete recording</string>
     <string name="cd_more">More</string>
+    <string name="sheet_heard_at">Heard at</string>
+    <string name="sheet_models">Models</string>
+    <string name="btn_share_clip_short">Share clip</string>
+    <string name="btn_save_clip_short">Save clip</string>
+    <string name="btn_reject_species_short">Not there</string>
     <string name="review_rejected_section">Not present (%1$d)</string>
 
     <!-- Species details sheet -->

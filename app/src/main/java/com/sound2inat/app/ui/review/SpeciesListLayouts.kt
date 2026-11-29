@@ -240,11 +240,13 @@ private fun SpeciesGridTile(
             Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
+            // Half-width tile: two lines so "Eurasian Collared Dove" is not cut; minLines keeps rows even.
             Text(
                 row.title(),
                 style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                minLines = 2,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(

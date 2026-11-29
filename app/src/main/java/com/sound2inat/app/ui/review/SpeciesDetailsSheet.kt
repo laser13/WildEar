@@ -1,10 +1,16 @@
 package com.sound2inat.app.ui.review
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -12,13 +18,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.MicNone
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -27,10 +41,15 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.sound2inat.app.R
 import com.sound2inat.app.ui.formatDurationMs
 import com.sound2inat.app.ui.theme.iNatGreen
@@ -44,7 +63,7 @@ import com.sound2inat.modelmanager.ModelIds
  * fragment's start position.
  */
 @Suppress("LongParameterList")
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun SpeciesDetailsSheet(
     row: SpeciesRow,
@@ -71,157 +90,96 @@ internal fun SpeciesDetailsSheet(
                 .padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
-            // Title block — common name + scientific name
+            item { SheetHeader(row) }
+
             item {
-                val headline = row.taxonCommonName ?: row.taxonScientificName
-                Text(
-                    text = headline,
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                if (row.taxonCommonName != null) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = row.taxonScientificName,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontStyle = FontStyle.Italic,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val busy = exportingAction != null
+                    SheetAction(
+                        label = stringResource(R.string.btn_share_clip_short),
+                        icon = Icons.Outlined.Share,
+                        loading = (exportingAction as? ExportingAction.SpeciesClipShare)?.detectionId == row.detectionId,
+                        enabled = !busy,
+                        onClick = onShareClip,
                     )
-                }
-                Spacer(Modifier.height(16.dp))
-                HorizontalDivider()
-                Spacer(Modifier.height(12.dp))
-            }
-
-            val birdnetConf = row.confidenceBySource[ModelIds.BIRDNET] ?: row.confidenceBySource[ModelIds.LEGACY_BIRDNET]
-            val perchConf = row.confidenceBySource[ModelIds.PERCH]
-
-            if (birdnetConf != null) {
-                item {
-                    DetailRow(
-                        label = stringResource(R.string.sheet_label_birdnet),
-                        value = "${(birdnetConf * SHEET_PERCENT).toInt()}%",
+                    SheetAction(
+                        label = stringResource(R.string.btn_save_clip_short),
+                        icon = Icons.Outlined.FileDownload,
+                        loading = (exportingAction as? ExportingAction.SpeciesClipSave)?.detectionId == row.detectionId,
+                        enabled = !busy,
+                        onClick = onSaveClip,
                     )
-                }
-            }
-            if (perchConf != null) {
-                item {
-                    DetailRow(
-                        label = stringResource(R.string.sheet_label_perch),
-                        value = "${(perchConf * SHEET_PERCENT).toInt()}%",
-                    )
-                }
-            }
-            if (birdnetConf == null && perchConf == null) {
-                item {
-                    DetailRow(
-                        label = stringResource(R.string.sheet_label_confidence),
-                        value = "${(row.maxConfidence * SHEET_PERCENT).toInt()}%",
-                    )
+                    if (uploadedUrl == null && canReject) {
+                        SheetAction(
+                            label = stringResource(R.string.btn_reject_species_short),
+                            icon = Icons.Outlined.Block,
+                            loading = false,
+                            enabled = true,
+                            onClick = onReject,
+                            danger = true,
+                        )
+                    }
                 }
             }
 
-            item {
-                Spacer(Modifier.height(12.dp))
-                HorizontalDivider()
-                Spacer(Modifier.height(12.dp))
-            }
-
-            // Fragment info
-            item {
-                Text(
-                    text = stringResource(R.string.sheet_fragments_section),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(6.dp))
-            }
-
-            item {
-                DetailRow(label = stringResource(R.string.sheet_label_count), value = "${row.detectedWindows}")
-            }
-
-            // Single time range from firstSeenMs / lastSeenMs
-            item {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = stringResource(R.string.sheet_time_ranges_section),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(4.dp))
-            }
-
-            // Use per-window fragment ranges when available; fall back to the
-            // firstSeenMs/lastSeenMs bounds for pre-v5 (legacy) rows.
-            // Ranges are sorted and merged so overlapping 3-second windows from
-            // multiple models collapse into a single continuous interval.
+            // Per-window fragment ranges merged into continuous spans; legacy rows fall back to first/last seen.
             val timeRanges = if (row.fragmentRanges.isNotEmpty()) {
                 mergeRanges(row.fragmentRanges.map { SpeciesTimeRange(it.startMs, it.endMs) })
             } else {
                 listOf(SpeciesTimeRange(startMs = row.firstSeenMs, endMs = row.lastSeenMs))
             }
-            items(timeRanges) { range ->
-                Text(
-                    text = formatDurationMs(range.startMs) + "–" + formatDurationMs(range.endMs),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .clickable { onSeekTo(range.startMs) }
-                        .padding(vertical = 4.dp)
-                        .fillMaxWidth(),
-                )
-            }
-
-            // Clip export buttons — Share clip / Save clip
             item {
-                Spacer(Modifier.height(12.dp))
-                HorizontalDivider()
-                Spacer(Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Start,
+                SectionLabel(stringResource(R.string.sheet_heard_at))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    val isShareLoading = (exportingAction as? ExportingAction.SpeciesClipShare)
-                        ?.detectionId == row.detectionId
-                    val isSaveLoading = (exportingAction as? ExportingAction.SpeciesClipSave)
-                        ?.detectionId == row.detectionId
-                    val isAnyExporting = exportingAction != null
-
-                    TextButton(onClick = onShareClip, enabled = !isAnyExporting) {
-                        if (isShareLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                        } else {
-                            Icon(
-                                Icons.Outlined.Share,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.btn_share_clip))
-                    }
-                    TextButton(onClick = onSaveClip, enabled = !isAnyExporting) {
-                        if (isSaveLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                        } else {
-                            Icon(
-                                Icons.Outlined.FileDownload,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.btn_save_clip))
+                    timeRanges.forEach { range ->
+                        AssistChip(
+                            onClick = { onSeekTo(range.startMs) },
+                            label = { Text(formatDurationMs(range.startMs) + "–" + formatDurationMs(range.endMs)) },
+                            leadingIcon = {
+                                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                        )
                     }
                 }
             }
 
-            if (uploadedUrl == null && canReject) {
+            item {
+                SectionLabel(stringResource(R.string.sheet_models))
+                val birdnetConf = row.confidenceBySource[ModelIds.BIRDNET]
+                    ?: row.confidenceBySource[ModelIds.LEGACY_BIRDNET]
+                val perchConf = row.confidenceBySource[ModelIds.PERCH]
+                if (row.confidenceBySource.isEmpty()) {
+                    ModelBar(stringResource(R.string.sheet_label_confidence), row.maxConfidence)
+                } else {
+                    ModelBar(stringResource(R.string.sheet_label_birdnet), birdnetConf)
+                    ModelBar(stringResource(R.string.sheet_label_perch), perchConf)
+                }
+            }
+
+            row.regionalStatus?.let { status ->
                 item {
-                    TextButton(onClick = onReject) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 16.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        RegionalStatusIcon(status)
                         Text(
-                            stringResource(R.string.btn_reject_species),
-                            color = MaterialTheme.colorScheme.error,
+                            stringResource(regionalStatusText(status)),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -355,6 +313,138 @@ internal fun SpeciesDetailsSheet(
     }
 }
 
+@Suppress("FunctionNaming")
+@Composable
+private fun SheetHeader(row: SpeciesRow) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Box(
+            modifier = Modifier
+                .size(SHEET_PHOTO_DP.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (row.taxonPhotoUrl != null) {
+                AsyncImage(
+                    model = row.taxonPhotoUrl,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            } else {
+                Icon(
+                    Icons.Outlined.MicNone,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(row.taxonCommonName ?: row.taxonScientificName, style = MaterialTheme.typography.titleLarge)
+            if (row.taxonCommonName != null) {
+                Text(
+                    row.taxonScientificName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontStyle = FontStyle.Italic,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                sheetSummary(row, sourceNames(row)),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun sourceNames(row: SpeciesRow): List<String> = buildList {
+    val keys = row.confidenceBySource.keys
+    if (ModelIds.BIRDNET in keys || ModelIds.LEGACY_BIRDNET in keys) add(stringResource(R.string.sheet_label_birdnet))
+    if (ModelIds.PERCH in keys) add(stringResource(R.string.sheet_label_perch))
+}
+
+/** "48% · 2 windows · Perch" */
+internal fun sheetSummary(row: SpeciesRow, sources: List<String>): String =
+    (listOf("${(row.maxConfidence * SHEET_PERCENT).toInt()}%", "${row.detectedWindows} windows") + sources)
+        .joinToString(" · ")
+
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+private fun RowScope.SheetAction(
+    label: String,
+    icon: ImageVector,
+    loading: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    danger: Boolean = false,
+) {
+    val colors = if (danger) {
+        ButtonDefaults.filledTonalButtonColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        )
+    } else {
+        ButtonDefaults.filledTonalButtonColors()
+    }
+    FilledTonalButton(
+        onClick = onClick,
+        enabled = enabled,
+        colors = colors,
+        shape = RoundedCornerShape(16.dp),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+        modifier = Modifier
+            .weight(1f)
+            .height(SHEET_ACTION_HEIGHT_DP.dp),
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (loading) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+            } else {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+            }
+            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        }
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text = text.uppercase(),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 20.dp, bottom = 8.dp),
+    )
+}
+
+/** Model name, a bar of its confidence and the percentage; "—" when the model did not detect the species. */
+@Suppress("FunctionNaming")
+@Composable
+private fun ModelBar(name: String, confidence: Float?) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(MODEL_NAME_WIDTH_DP.dp))
+        LinearProgressIndicator(
+            progress = { confidence ?: 0f },
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            confidence?.let { "${(it * SHEET_PERCENT).toInt()}%" } ?: "—",
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.width(MODEL_VALUE_WIDTH_DP.dp),
+            textAlign = TextAlign.End,
+        )
+    }
+}
+
 @Composable
 private fun DetailRow(
     label: String,
@@ -410,3 +500,7 @@ internal fun mergeRanges(ranges: List<SpeciesTimeRange>): List<SpeciesTimeRange>
 }
 
 private const val SHEET_PERCENT = 100f
+private const val SHEET_PHOTO_DP = 68
+private const val SHEET_ACTION_HEIGHT_DP = 64
+private const val MODEL_NAME_WIDTH_DP = 72
+private const val MODEL_VALUE_WIDTH_DP = 44
