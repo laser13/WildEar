@@ -47,4 +47,6 @@ data class DetectionEntity(
      * UI treats null as shown/UNVERIFIED. Re-analysis recomputes.
      */
     val regionalStatus: String? = null,
+    /** User said this species was not there; survives re-analysis (see [DraftRepository]). */
+    val isRejectedByUser: Boolean = false,
 )

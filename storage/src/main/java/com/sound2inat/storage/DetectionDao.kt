@@ -19,6 +19,10 @@ interface DetectionDao {
     @Query("UPDATE detections SET isSelectedByUser = :selected WHERE id = :id")
     fun setSelected(id: Long, selected: Boolean): Int
 
+    /** Rejecting or restoring always unticks, so a rejected species is never uploaded. */
+    @Query("UPDATE detections SET isRejectedByUser = :rejected, isSelectedByUser = 0 WHERE id = :id")
+    fun setRejected(id: Long, rejected: Boolean): Int
+
     @Query("DELETE FROM detections WHERE draftId = :draftId")
     fun deleteForDraft(draftId: String): Int
 

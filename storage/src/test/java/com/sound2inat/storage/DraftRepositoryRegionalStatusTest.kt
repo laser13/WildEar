@@ -30,6 +30,13 @@ class DraftRepositoryRegionalStatusTest {
         override fun listForDraft(draftId: String): List<DetectionEntity> =
             rows.filter { it.draftId == draftId }
         override fun setSelected(id: Long, selected: Boolean): Int = 0
+        override fun setRejected(id: Long, rejected: Boolean): Int {
+            val i = rows.indexOfFirst { it.id == id }
+            if (i < 0) return 0
+            rows[i] = rows[i].copy(isRejectedByUser = rejected, isSelectedByUser = false)
+            emitter.value = rows.toList()
+            return 1
+        }
         override fun deleteForDraft(draftId: String): Int {
             val before = rows.size
             rows.removeAll { it.draftId == draftId }
@@ -232,5 +239,75 @@ class DraftRepositoryRegionalStatusTest {
         val afterSecondMerge = det.rows.filter { it.draftId == "d1" }
         assertThat(afterSecondMerge).hasSize(1)
         assertThat(afterSecondMerge.single().regionalStatus).isEqualTo("CONFIRMED")
+    }
+
+    private fun crowRepo(): Pair<DraftRepository, FakeDetectionDao> {
+        val drafts = FakeDraftDao()
+        val det = FakeDetectionDao()
+        drafts.insert(
+            DraftEntity(
+                id = "d1", audioPath = "/tmp/a.wav", recordedAtUtcMs = 0L, durationMs = 5_000L,
+                latitude = null, longitude = null, locationAccuracyMeters = null,
+                status = DraftStatus.PENDING_REVIEW, modelId = null, modelVersion = null,
+                createdAtUtcMs = 0L, updatedAtUtcMs = 0L,
+            ),
+        )
+        val repo = DraftRepository(
+            drafts = drafts,
+            detections = det,
+            files = WavFileStore(tmp.root),
+            nowMs = { 0L },
+            ioDispatcher = Dispatchers.Unconfined,
+        )
+        return repo to det
+    }
+
+    private fun detection(name: String) = AggregatedDetection(
+        taxonScientificName = name,
+        taxonCommonName = null,
+        maxConfidence = 0.8f,
+        detectedWindows = 1,
+        firstSeenMs = 0L,
+        lastSeenMs = 3_000L,
+    )
+
+    private fun rejectedByName(det: FakeDetectionDao) =
+        det.rows.associate { it.taxonScientificName to it.isRejectedByUser }
+
+    @Test
+    fun `rejected species stay rejected after mergeAndPersist`() = runTest {
+        val (repo, det) = crowRepo()
+        repo.mergeAndPersist(
+            "d1",
+            "birdnet_v3",
+            "3.0.1",
+            listOf(detection("Corvus frugilegus"), detection("Corvus cornix"))
+        )
+        repo.setRejected(det.rows.first { it.taxonScientificName == "Corvus frugilegus" }.id, true)
+
+        repo.mergeAndPersist("d1", "perch_v2", "2", listOf(detection("Corvus frugilegus")))
+
+        assertThat(rejectedByName(det)).containsExactly("Corvus frugilegus", true, "Corvus cornix", false)
+    }
+
+    @Test
+    fun `rejected species stay rejected after attachDetections`() = runTest {
+        val (repo, det) = crowRepo()
+        repo.attachDetections(
+            "d1",
+            "birdnet_v3",
+            "3.0.1",
+            listOf(detection("Corvus frugilegus"), detection("Corvus cornix"))
+        )
+        repo.setRejected(det.rows.first { it.taxonScientificName == "Corvus frugilegus" }.id, true)
+
+        repo.attachDetections(
+            "d1",
+            "birdnet_v3",
+            "3.0.1",
+            listOf(detection("Corvus frugilegus"), detection("Corvus cornix"))
+        )
+
+        assertThat(rejectedByName(det)).containsExactly("Corvus frugilegus", true, "Corvus cornix", false)
     }
 }

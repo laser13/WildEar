@@ -2502,6 +2502,7 @@ private class FakeDraftPhotoDao(private val rows: MutableList<DraftPhotoEntity> 
 }
 
 private class FakeDetectionDao : DetectionDao {
+    override fun setRejected(id: Long, rejected: Boolean): Int = 0
     private val rows = mutableListOf<DetectionEntity>()
     private val emitter = MutableStateFlow<List<DetectionEntity>>(emptyList())
     val selections = mutableMapOf<Long, Boolean>()
