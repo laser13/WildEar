@@ -1,6 +1,7 @@
 package com.sound2inat.app.ui.review
 
 import com.google.common.truth.Truth.assertThat
+import com.sound2inat.audio.RumbleProfile
 import com.sound2inat.inat.ClipRange
 import com.sound2inat.inference.FragmentRange
 import org.junit.Test
@@ -25,11 +26,34 @@ class ClipPreviewTest {
         val state = ReviewUiState(
             draftId = "d",
             durationMs = 120_000L,
+            rumble = RumbleProfile.NONE,
             species = listOf(row(1, ranges = listOf(FragmentRange(0, 3_000), FragmentRange(60_000, 63_000)))),
         )
 
         assertThat(state.clipPreview()?.clips)
             .containsExactly(ClipRange(0, 4_000), ClipRange(59_000, 64_000)).inOrder()
+    }
+
+    @Test
+    fun `preview avoids rumble like the upload does`() {
+        val ranges = listOf(FragmentRange(1_000, 4_000, 0.85f), FragmentRange(60_000, 63_000, 0.8f))
+        val state = ReviewUiState(
+            draftId = "d",
+            durationMs = 120_000L,
+            rumble = RumbleProfile(FloatArray(20) { 20f }),
+            species = listOf(row(1, ranges = ranges)),
+        )
+
+        assertThat(state.clipPreview()?.clips)
+            .containsExactly(ClipRange(59_000, 64_000), ClipRange(0, 5_000)).inOrder()
+    }
+
+    @Test
+    fun `no clips are shown until rumble is measured`() {
+        val state = ReviewUiState(draftId = "d", durationMs = 120_000L, species = listOf(row(1)))
+
+        assertThat(state.clipPreview()?.clips).isEmpty()
+        assertThat(state.clipHint()).isNull()
     }
 
     @Test
@@ -94,6 +118,7 @@ class ClipPreviewTest {
         val state = ReviewUiState(
             draftId = "d",
             durationMs = 3_000L,
+            rumble = RumbleProfile.NONE,
             species = listOf(row(1, ranges = listOf(FragmentRange(5_000, 8_000)))),
         )
 

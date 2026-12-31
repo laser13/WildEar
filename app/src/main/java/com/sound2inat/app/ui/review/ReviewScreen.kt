@@ -323,7 +323,7 @@ private fun ReviewPage(
                     PlayerControls(state = state, vm = vm)
                 }
                 item {
-                    val clipPreview = state.clipPreview()
+                    val clipPreview = remember(state) { state.clipPreview() }
                     WaveformAndSpectrogram(
                         peaks = waveformPeaks,
                         displayPlane = displayPlane,
@@ -563,8 +563,8 @@ private fun ReviewPage(
         SpeciesDetailsSheet(
             row = liveRow,
             onDismiss = { detailsRow = null },
-            onSeekTo = { ms ->
-                vm.seekTo(ms)
+            onPlayRange = { range ->
+                vm.playClip(range)
                 vm.highlight(snapshot.detectionId)
             },
             uploadedUrl = obsEntry?.url,

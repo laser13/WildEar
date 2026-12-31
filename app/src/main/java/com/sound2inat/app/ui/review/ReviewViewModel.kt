@@ -13,6 +13,7 @@ import com.sound2inat.app.data.SpeciesLayout
 import com.sound2inat.app.inference.InferenceQueue
 import com.sound2inat.app.inference.JobStatus
 import com.sound2inat.app.inference.QueuedJob
+import com.sound2inat.audio.RumbleProfile
 import com.sound2inat.audio.SpectrogramDisplayPlane
 import com.sound2inat.audio.SpectrogramPalette
 import com.sound2inat.audio.SpectrogramPreview
@@ -255,6 +256,7 @@ class ReviewViewModel(
     val playback: StateFlow<PlaybackState> = _playback.asStateFlow()
 
     private var inferenceStarted = false
+    private var rumbleJob: Job? = null
     private var visualsStarted = false
     private var visualsJob: Job? = null
 
@@ -932,8 +934,18 @@ class ReviewViewModel(
     @Suppress("TooGenericExceptionCaught")
     fun ensureVisuals(filesDir: File) {
         cachedFilesDir = filesDir
+        measureRumble()
         if (visualsStarted) return
         restartVisuals(filesDir)
+    }
+
+    private fun measureRumble() {
+        val path = _state.value.audioPath ?: return
+        if (rumbleJob != null) return
+        rumbleJob = scope.launch {
+            val rumble = withContext(ioDispatcher) { RumbleProfile.of(File(path)) }
+            _state.update { it.copy(rumble = rumble) }
+        }
     }
 
     private fun restartVisuals(filesDir: File) {

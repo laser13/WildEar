@@ -70,7 +70,7 @@ class DetectionAggregator(
                 val firstSeenBySource = groupedBySource.mapValues { (_, src) -> src.minOf { it.startMs } }
                 val lastSeenBySource = groupedBySource.mapValues { (_, src) -> src.maxOf { it.endMs } }
                 val ranges = items
-                    .map { FragmentRange(it.startMs, it.endMs) }
+                    .map { FragmentRange(it.startMs, it.endMs, it.confidence) }
                     .sortedBy { it.startMs }
                 AggregatedDetection(
                     taxonScientificName = taxon,
@@ -144,7 +144,7 @@ class DetectionAggregator(
             // Maintain ranges sorted by startMs via insertion sort.
             // Windows typically arrive in order, so the while loop executes 0 iterations
             // on average and only scans backwards on out-of-order arrivals.
-            val range = FragmentRange(pred.startMs, pred.endMs)
+            val range = FragmentRange(pred.startMs, pred.endMs, pred.confidence)
             var i = ranges.size
             while (i > 0 && ranges[i - 1].startMs > range.startMs) i--
             ranges.add(i, range)

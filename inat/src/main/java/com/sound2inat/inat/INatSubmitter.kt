@@ -1,5 +1,6 @@
 package com.sound2inat.inat
 
+import com.sound2inat.audio.RumbleProfile
 import com.sound2inat.audio.SpectrogramPalette
 import com.sound2inat.inference.SourceStats
 import com.sound2inat.modelmanager.KnownModels
@@ -27,9 +28,8 @@ import java.util.TimeZone
  *
  * For each selected detection:
  *   1. Resolve scientific name → iNat taxon id.
- *   2. Plan upload clips via [ClipPlanner] (clustered by time gap, capped at
- *      5 clips × 60 s each) and write each clip + its PNG spectrogram into a
- *      per-species temp file set.
+ *   2. Plan upload clips via [ClipPlanner] and write each clip + its PNG
+ *      spectrogram into a per-species temp file set.
  *   3. POST /observations with the resolved taxon, GPS, and observed_on.
  *   4. POST /observation_sounds for each clip and POST /observation_photos
  *      for each matching spectrogram.
@@ -118,6 +118,7 @@ class INatSubmitter(
     ): Result {
         val createdPairs = mutableListOf<Pair<SubmittedObs, DetectionEntity>>()
         val failures = mutableListOf<String>()
+        val rumble = RumbleProfile.of(srcAudio)
 
         selected.forEachIndexed { idx, det ->
             val outcome = runCatchingNonCancellation {
@@ -125,6 +126,7 @@ class INatSubmitter(
                     token,
                     draft,
                     srcAudio,
+                    rumble,
                     cropDir,
                     det,
                     speciesIndex = idx + 1,
@@ -220,6 +222,7 @@ class INatSubmitter(
         token: String,
         draft: DraftWithDetections,
         srcAudio: File,
+        rumble: RumbleProfile,
         cropDir: File,
         det: DetectionEntity,
         speciesIndex: Int,
@@ -278,6 +281,7 @@ class INatSubmitter(
             cropDir = cropDir,
             paletteName = draft.draft.paletteName,
             gainDb = draft.draft.spectrogramGainDb ?: 0f,
+            rumble = rumble,
         )
         check(clips.isNotEmpty()) {
             "All WAV trims failed for $name — disk full or audio corrupted?"
@@ -392,6 +396,7 @@ class INatSubmitter(
         cropDir: File,
         paletteName: String?,
         gainDb: Float,
+        rumble: RumbleProfile,
     ): List<ClipArtifacts> = withContext(ioDispatcher) {
         val ranges = com.sound2inat.inference.FragmentRanges.decode(det.fragmentRanges)
         val clips = ClipPlanner.plan(
@@ -399,6 +404,7 @@ class INatSubmitter(
             firstSeenMs = det.firstSeenMs,
             lastSeenMs = det.lastSeenMs,
             recordingDurationMs = draftDurationMs,
+            rumble = rumble,
         )
         // Mirror the Review UI's palette/gain fallback so the uploaded PNG
         // matches what the user saw in the Review screen ([ReviewViewModel]
@@ -413,10 +419,10 @@ class INatSubmitter(
                     android.util.Log.w(LOG_TAG, "trim failed for ${det.taxonScientificName} clip $idx", it)
                     return@mapIndexedNotNull null
                 }
-            // The spectrogram is drawn only for the densest sub-window of the
+            // The spectrogram is drawn only for the best sub-window of the
             // clip (capped at MAX_SPECTROGRAM_S) so iNat thumbnails stay
             // readable. Audio upload still uses the full WAV.
-            val peakAbs = ClipPlanner.peakSpectrogramWindow(range, ranges)
+            val peakAbs = ClipPlanner.peakSpectrogramWindow(range, ranges, rumble)
             val peakOffsetMs: LongRange? = if (peakAbs == range) {
                 null
             } else {

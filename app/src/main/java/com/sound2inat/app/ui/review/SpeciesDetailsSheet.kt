@@ -58,14 +58,14 @@ import coil.compose.AsyncImage
 import com.sound2inat.app.R
 import com.sound2inat.app.ui.formatDurationMs
 import com.sound2inat.app.ui.theme.iNatGreen
+import com.sound2inat.inat.ClipRange
 import com.sound2inat.modelmanager.ModelIds
 
 /**
  * Bottom sheet showing technical details for a single species detection.
  *
  * Row tap on the main list opens this sheet; closing it returns to the list.
- * Fragment time ranges are tappable — tapping calls [onSeekTo] with the
- * fragment's start position.
+ * Fragment time ranges are tappable — tapping plays that range alone.
  */
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -73,7 +73,7 @@ import com.sound2inat.modelmanager.ModelIds
 internal fun SpeciesDetailsSheet(
     row: SpeciesRow,
     onDismiss: () -> Unit,
-    onSeekTo: (Long) -> Unit,
+    onPlayRange: (ClipRange) -> Unit,
     uploadedUrl: String? = null,
     onLoadDetail: (() -> Unit)? = null,
     exportingAction: ExportingAction? = null,
@@ -152,7 +152,7 @@ internal fun SpeciesDetailsSheet(
                 ) {
                     timeRanges.forEach { range ->
                         AssistChip(
-                            onClick = { onSeekTo(range.startMs) },
+                            onClick = { onPlayRange(ClipRange(range.startMs, range.endMs)) },
                             label = { Text(formatDurationMs(range.startMs) + "–" + formatDurationMs(range.endMs)) },
                             leadingIcon = {
                                 Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))

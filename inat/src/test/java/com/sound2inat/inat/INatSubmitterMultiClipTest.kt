@@ -26,10 +26,9 @@ import org.robolectric.annotation.Config
 import java.io.File
 
 /**
- * Verifies that a single species with three temporally-distinct clusters of
- * fragment ranges produces three independent sound + spectrogram uploads on
- * the same iNat observation. This is the C-task behaviour test for
- * [ClipPlanner] + [renderClipSpectrogramPng] wired through [INatSubmitter].
+ * Verifies that the clips planned by [ClipPlanner] for a single species, each
+ * with its [renderClipSpectrogramPng] spectrogram, are uploaded by
+ * [INatSubmitter] to the same iNat observation in the planned order.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [34])
@@ -63,6 +62,9 @@ class INatSubmitterMultiClipTest {
         val soundUploads = mutableListOf<Pair<String, File>>()
         val photoUploads = mutableListOf<Pair<Long, File>>()
 
+        /** Clip lengths in seconds, measured at upload time: the files are deleted before the test asserts. */
+        val soundSeconds = mutableListOf<Long>()
+
         /**
          * PNG widths captured at upload time. [INatSubmitter] wipes `cropDir`
          * in its `finally` block, so the PNG files are gone by the time the
@@ -76,6 +78,7 @@ class INatSubmitterMultiClipTest {
             audioFile: File,
         ): Long {
             soundUploads += observationUuid to audioFile
+            soundSeconds += (audioFile.length() - WAV_HEADER_BYTES) / (SAMPLE_RATE * 2)
             return soundUploads.size.toLong()
         }
 
@@ -98,7 +101,7 @@ class INatSubmitterMultiClipTest {
     )
 
     /** Writes a real mono 16-bit PCM WAV of [durationS] seconds at 16 kHz (smaller fixtures). */
-    private fun makeSilentWav(name: String, durationS: Int, sampleRate: Int = 16_000): File {
+    private fun makeSilentWav(name: String, durationS: Int, sampleRate: Int = SAMPLE_RATE): File {
         val wav = File(tmp.root, name)
         val writer = WavWriter(wav, sampleRate = sampleRate, channels = 1, bitsPerSample = 16)
         writer.open()
@@ -182,12 +185,7 @@ class INatSubmitterMultiClipTest {
         // Enqueue the non-multipart HTTP responses (resolveGenus, createObservation,
         // updateObservationTags, 2 annotations, addIdentification). uploadSound and
         // uploadObservationPhoto are intercepted by [TrackingClient].
-        server.enqueue(MockResponse().setBody("""{"results":[{"id":12345,"iconic_taxon_name":"Aves"}]}"""))
-        server.enqueue(MockResponse().setBody("""{"id":900,"uuid":"u-mc-1"}"""))
-        server.enqueue(MockResponse().setBody("""{"id":9}""")) // tag update
-        server.enqueue(MockResponse().setBody("""{"id":11}""")) // Alive
-        server.enqueue(MockResponse().setBody("""{"id":12}""")) // Organism
-        server.enqueue(MockResponse().setBody("""{"id":21}""")) // identification
+        enqueueObservationResponses()
 
         val result = submitter.submit(token = "jwt", draft = draft)
 
@@ -220,6 +218,51 @@ class INatSubmitterMultiClipTest {
         client.photoWidths.forEach { width ->
             assertThat(width).isAtMost(1100)
         }
+    }
+
+    private fun enqueueObservationResponses() {
+        server.enqueue(MockResponse().setBody("""{"results":[{"id":12345,"iconic_taxon_name":"Aves"}]}"""))
+        server.enqueue(MockResponse().setBody("""{"id":900,"uuid":"u-mc-1"}"""))
+        server.enqueue(MockResponse().setBody("""{"id":9}""")) // tag update
+        server.enqueue(MockResponse().setBody("""{"id":11}""")) // Alive
+        server.enqueue(MockResponse().setBody("""{"id":12}""")) // Organism
+        server.enqueue(MockResponse().setBody("""{"id":21}""")) // identification
+    }
+
+    @Test
+    fun `most confident clip is uploaded first`() = runTest {
+        val draft = makeDraft(
+            wav = makeSilentWav("confident.wav", durationS = 60),
+            durationMs = 60_000L,
+            ranges = listOf(
+                FragmentRange(10_000L, 13_000L, 0.3f),
+                FragmentRange(13_000L, 16_000L, 0.3f),
+                FragmentRange(40_000L, 43_000L, 0.9f),
+            ),
+            firstSeenMs = 10_000L,
+            lastSeenMs = 43_000L,
+        )
+        val draftDao = InMemoryDraftDao().apply { inserted += draft.draft }
+        val client = makeClient()
+        val submitter = INatSubmitter(
+            client = client,
+            drafts = draftDao,
+            inatObservations = InMemoryInatObservationDao(),
+            tmpRoot = tmp.newFolder("cache-confident"),
+            ioDispatcher = UnconfinedTestDispatcher(),
+            nowMs = { 0L },
+        )
+        enqueueObservationResponses()
+
+        submitter.submit(token = "jwt", draft = draft)
+
+        // One 3 s call + padding, then the 6 s call + padding.
+        assertThat(client.soundSeconds).containsExactly(5L, 8L).inOrder()
+    }
+
+    private companion object {
+        const val SAMPLE_RATE = 16_000
+        const val WAV_HEADER_BYTES = 44
     }
 }
 
