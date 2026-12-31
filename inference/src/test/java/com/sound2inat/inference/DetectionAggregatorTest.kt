@@ -133,10 +133,19 @@ class DetectionAggregatorTest {
         )
         val out = agg.aggregate(preds).first()
         assertThat(out.fragmentRanges).containsExactly(
-            FragmentRange(0L, 3_000L),
-            FragmentRange(1_000L, 4_000L),
-            FragmentRange(2_000L, 5_000L),
+            FragmentRange(0L, 3_000L, 0.8f),
+            FragmentRange(1_000L, 4_000L, 0.6f),
+            FragmentRange(2_000L, 5_000L, 0.9f),
         ).inOrder()
+    }
+
+    @Test
+    fun `live path keeps the confidence of each window`() {
+        agg.addWindow(wp(1_000, 4_000, "Parus major", 0.6f))
+        val out = agg.addWindow(wp(0, 3_000, "Parus major", 0.8f)).first()
+
+        assertThat(out.fragmentRanges)
+            .containsExactly(FragmentRange(0L, 3_000L, 0.8f), FragmentRange(1_000L, 4_000L, 0.6f)).inOrder()
     }
 
     @Test

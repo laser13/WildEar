@@ -103,7 +103,89 @@ class ClipPlannerTest {
         assertEquals(listOf(179_000L, 239_000L, 299_000L, 359_000L, 419_000L), starts)
     }
 
+    // Ranges with stored confidence
+
+    private fun planByConfidence(vararg ranges: FragmentRange, recordingMs: Long = durationMs) = ClipPlanner.plan(
+        fragmentRanges = ranges.toList(),
+        firstSeenMs = ranges.minOf { it.startMs },
+        lastSeenMs = ranges.maxOf { it.endMs },
+        recordingDurationMs = recordingMs,
+    )
+
+    @Test
+    fun `most confident place comes first even when it has fewer windows`() {
+        val plan = planByConfidence(
+            FragmentRange(10_000L, 13_000L, 0.3f),
+            FragmentRange(11_000L, 14_000L, 0.3f),
+            FragmentRange(12_000L, 15_000L, 0.3f),
+            FragmentRange(40_000L, 43_000L, 0.9f),
+            FragmentRange(43_000L, 46_000L, 0.9f),
+        )
+
+        assertEquals(listOf(ClipRange(39_000L, 47_000L), ClipRange(9_000L, 16_000L)), plan)
+    }
+
+    @Test
+    fun `long singing gives three separate clips of at most 15s`() {
+        val plan = planByConfidence(
+            *(0L until 60L).map { FragmentRange(it * 1_000L, it * 1_000L + 3_000L, 0.8f) }.toTypedArray(),
+        )
+
+        assertEquals(3, plan.size)
+        assertTrue(plan.all { it.durationMs <= 15_000L })
+        plan.sortedBy { it.startMs }.zipWithNext { a, b -> assertTrue("$a overlaps $b", a.endMs <= b.startMs) }
+    }
+
+    @Test
+    fun `windows of a second model over the same call do not outweigh a surer call`() {
+        val plan = planByConfidence(
+            FragmentRange(10_000L, 13_000L, 0.5f),
+            FragmentRange(10_000L, 13_000L, 0.5f),
+            FragmentRange(40_000L, 43_000L, 0.7f),
+        )
+
+        assertEquals(ClipRange(39_000L, 44_000L), plan.first())
+    }
+
+    @Test
+    fun `clip stays inside the recording`() {
+        val plan = planByConfidence(FragmentRange(0L, 3_000L, 0.8f), recordingMs = 3_500L)
+
+        assertEquals(listOf(ClipRange(0L, 3_500L)), plan)
+    }
+
+    @Test
+    fun `window past the stored duration does not cost the other clips`() {
+        val plan = planByConfidence(
+            FragmentRange(1_000L, 4_000L, 0.4f),
+            FragmentRange(20_000L, 23_000L, 0.9f),
+            recordingMs = 15_000L,
+        )
+
+        assertEquals(listOf(ClipRange(0L, 5_000L)), plan)
+    }
+
+    @Test
+    fun `windows without confidence are ignored once others have it`() {
+        val plan = planByConfidence(FragmentRange(10_000L, 13_000L), FragmentRange(60_000L, 63_000L, 0.6f))
+
+        assertEquals(listOf(ClipRange(59_000L, 64_000L)), plan)
+    }
+
     // peakSpectrogramWindow
+
+    @Test
+    fun `peakSpectrogramWindow shows the most confident part, not the densest`() {
+        val clip = ClipRange(0L, 15_000L)
+        val ranges = listOf(
+            FragmentRange(1_000L, 4_000L, 0.3f),
+            FragmentRange(1_500L, 4_500L, 0.3f),
+            FragmentRange(2_000L, 5_000L, 0.3f),
+            FragmentRange(11_000L, 14_000L, 0.9f),
+        )
+
+        assertEquals(ClipRange(5_000L, 15_000L), ClipPlanner.peakSpectrogramWindow(clip, ranges))
+    }
 
     @Test
     fun `peakSpectrogramWindow returns full clip when clip is shorter than MAX_SPECTROGRAM_S`() {

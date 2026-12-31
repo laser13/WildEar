@@ -323,7 +323,7 @@ private fun ReviewPage(
                     PlayerControls(state = state, vm = vm)
                 }
                 item {
-                    val clipPreview = state.clipPreview()
+                    val clipPreview = remember(state) { state.clipPreview() }
                     WaveformAndSpectrogram(
                         peaks = waveformPeaks,
                         displayPlane = displayPlane,

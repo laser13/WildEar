@@ -7,6 +7,13 @@ internal const val MAX_CLIP_S = 60L
 internal const val MAX_CLIPS_PER_OBSERVATION = 5
 internal const val CLIP_PADDING_MS = 1_000L
 
+/** Limits for species whose windows have stored confidence. */
+internal const val MAX_CONFIDENT_CLIPS = 3
+internal const val MAX_CONFIDENT_CLIP_MS = 15_000L
+
+/** Step at which confidence is sampled along a candidate clip; window starts and ends fall on it. */
+private const val SCORE_STEP_MS = 500L
+
 /**
  * Maximum spectrogram window length (seconds). `SpectrogramPngRenderer`
  * emits ~94 columns/second, so a 10 s window yields a ~940 px wide PNG —
@@ -27,7 +34,11 @@ data class ClipRange(val startMs: Long, val endMs: Long) {
 /**
  * Plans 1..N upload clips for a single species' detections.
  *
- * Algorithm:
+ * When windows have stored confidence, up to [MAX_CONFIDENT_CLIPS] clips of at
+ * most [MAX_CONFIDENT_CLIP_MS] are taken where the model was surest of the
+ * species over the longest time, best clip first.
+ *
+ * Algorithm for windows stored without confidence:
  *   1. Sort detection [FragmentRange]s by `startMs`.
  *   2. Group into clusters: a new cluster starts whenever the gap between
  *      consecutive ranges is `>= CLUSTER_GAP_MS` (strictly less -> same cluster).
@@ -50,6 +61,9 @@ object ClipPlanner {
         lastSeenMs: Long,
         recordingDurationMs: Long,
     ): List<ClipRange> {
+        val scoredRanges = fragmentRanges.filter { it.confidence != null }
+        if (scoredRanges.isNotEmpty()) return planByConfidence(scoredRanges, recordingDurationMs)
+
         val maxClipMs = MAX_CLIP_S * 1000L
         if (fragmentRanges.isEmpty()) {
             val raw = ClipRange(
@@ -94,12 +108,53 @@ object ClipPlanner {
         return kept.map { it.clip }.sortedBy { it.startMs }
     }
 
+    private fun planByConfidence(ranges: List<FragmentRange>, recordingDurationMs: Long): List<ClipRange> {
+        val clips = mutableListOf<ClipRange>()
+        // The stored duration can be shorter than the audio (wall-clock drift during recording).
+        var free = ranges.filter { it.startMs < recordingDurationMs }.sortedBy { it.startMs }
+        while (free.isNotEmpty() && clips.size < MAX_CONFIDENT_CLIPS) {
+            val best = mostConfidentSpan(free, MAX_CONFIDENT_CLIP_MS - 2 * CLIP_PADDING_MS)
+            val clip = ClipRange(
+                startMs = (best.startMs - CLIP_PADDING_MS).coerceAtLeast(0L),
+                endMs = (best.endMs + CLIP_PADDING_MS).coerceAtMost(recordingDurationMs),
+            )
+            clips += clip
+            free = free.filter {
+                it.endMs + CLIP_PADDING_MS <= clip.startMs || it.startMs - CLIP_PADDING_MS >= clip.endMs
+            }
+        }
+        return clips
+    }
+
+    /**
+     * The span of whole windows, at most [maxMs] long, with the highest
+     * confidence summed over time. Overlapping windows count once, by the surest
+     * one, so a model with a shorter hop does not outweigh the other. [sorted]
+     * is non-empty and ordered by start.
+     */
+    private fun mostConfidentSpan(sorted: List<FragmentRange>, maxMs: Long): ClipRange {
+        fun score(span: List<FragmentRange>): Double {
+            val end = span.maxOf { it.endMs }
+            return (span.first().startMs until end step SCORE_STEP_MS).sumOf { t ->
+                span.maxOf { if (t in it.startMs until it.endMs) it.confidence ?: 0f else 0f }.toDouble()
+            }
+        }
+        val spans = sorted.indices.map { i ->
+            val first = sorted[i]
+            sorted.subList(i, sorted.size)
+                .takeWhile { it.startMs < first.startMs + maxMs }
+                .filter { it === first || it.endMs <= first.startMs + maxMs }
+        }
+        val best = spans.maxBy(::score)
+        return ClipRange(best.first().startMs, best.maxOf { it.endMs })
+    }
+
     /**
      * Picks the densest sub-window of [clipRange] to render the spectrogram
      * PNG from, using [fragmentRanges] (in absolute WAV milliseconds) as the
-     * density signal. Returns at most [MAX_SPECTROGRAM_S] seconds of audio
-     * centred on the highest-density region of the clip; if [clipRange] is
-     * already shorter than the cap, returns it unchanged.
+     * density signal, or their confidence where it is stored. Returns at most
+     * [MAX_SPECTROGRAM_S] seconds of audio centred on the best region of the
+     * clip; if [clipRange] is already shorter than the cap, returns it unchanged.
      *
      * When no entry of [fragmentRanges] intersects [clipRange] (e.g. legacy
      * detections), falls back to the clip's midpoint as the centre.
@@ -121,8 +176,11 @@ object ClipPlanner {
         val inClip = fragmentRanges.filter {
             it.endMs > clipRange.startMs && it.startMs < clipRange.endMs
         }
+        val scoredInClip = inClip.filter { it.confidence != null }.sortedBy { it.startMs }
         val centre: Long = if (inClip.isEmpty()) {
             (clipRange.startMs + clipRange.endMs) / 2L
+        } else if (scoredInClip.isNotEmpty()) {
+            mostConfidentSpan(scoredInClip, maxMs).let { (it.startMs + it.endMs) / 2L }
         } else {
             // Score each candidate by the count of inClip ranges intersecting
             // the window centred on its midpoint, clamped to clipRange.
