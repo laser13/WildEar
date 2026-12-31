@@ -563,8 +563,8 @@ private fun ReviewPage(
         SpeciesDetailsSheet(
             row = liveRow,
             onDismiss = { detailsRow = null },
-            onSeekTo = { ms ->
-                vm.seekTo(ms)
+            onPlayRange = { range ->
+                vm.playClip(range)
                 vm.highlight(snapshot.detectionId)
             },
             uploadedUrl = obsEntry?.url,
