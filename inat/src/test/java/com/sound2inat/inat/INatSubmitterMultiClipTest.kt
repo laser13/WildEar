@@ -26,10 +26,9 @@ import org.robolectric.annotation.Config
 import java.io.File
 
 /**
- * Verifies that a single species with three temporally-distinct clusters of
- * fragment ranges produces three independent sound + spectrogram uploads on
- * the same iNat observation. This is the C-task behaviour test for
- * [ClipPlanner] + [renderClipSpectrogramPng] wired through [INatSubmitter].
+ * Verifies that the clips planned by [ClipPlanner] for a single species, each
+ * with its [renderClipSpectrogramPng] spectrogram, are uploaded by
+ * [INatSubmitter] to the same iNat observation in the planned order.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [34])

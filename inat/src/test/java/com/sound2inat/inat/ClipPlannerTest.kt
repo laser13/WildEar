@@ -59,7 +59,7 @@ class ClipPlannerTest {
     }
 
     @Test
-    fun `cluster wider than MAX_CLIP_S is shrunk to 60s around midpoint`() {
+    fun `cluster wider than MAX_UNSCORED_CLIP_S is shrunk to 60s around midpoint`() {
         val ranges = (0L..29L).map { i ->
             FragmentRange(i * 3_000L, i * 3_000L + 3_000L)
         }
@@ -79,7 +79,7 @@ class ClipPlannerTest {
     }
 
     @Test
-    fun `more than MAX_CLIPS_PER_OBSERVATION clusters keeps top-5 by density`() {
+    fun `more than MAX_UNSCORED_CLIPS clusters keeps top-5 by density`() {
         val sparse = (0L until 3L).map { i ->
             FragmentRange(i * 60_000L, i * 60_000L + 3_000L)
         }
@@ -166,10 +166,32 @@ class ClipPlannerTest {
     }
 
     @Test
-    fun `windows without confidence are ignored once others have it`() {
-        val plan = planByConfidence(FragmentRange(10_000L, 13_000L), FragmentRange(60_000L, 63_000L, 0.6f))
+    fun `short sure call beats long unsure ones`() {
+        val unsure = listOf(10_000L, 40_000L, 70_000L).flatMap { start ->
+            (0L until 4L).map { FragmentRange(start + it * 3_000L, start + it * 3_000L + 3_000L, 0.3f) }
+        }
+        val plan = planByConfidence(*unsure.toTypedArray(), FragmentRange(100_000L, 103_000L, 0.95f))
 
-        assertEquals(listOf(ClipRange(59_000L, 64_000L)), plan)
+        assertEquals(ClipRange(99_000L, 104_000L), plan.first())
+        assertEquals(3, plan.size)
+    }
+
+    @Test
+    fun `surest window is kept when its neighbours reach past the clip`() {
+        val plan = planByConfidence(
+            FragmentRange(18_000L, 21_000L, 0.95f),
+            FragmentRange(22_000L, 27_000L, 0.6f),
+            FragmentRange(27_000L, 32_000L, 0.6f),
+        )
+
+        assertEquals(ClipRange(17_000L, 28_000L), plan.first())
+    }
+
+    @Test
+    fun `windows without confidence come after the ones that have it`() {
+        val plan = planByConfidence(FragmentRange(10_000L, 13_000L), FragmentRange(60_000L, 63_000L, 0.26f))
+
+        assertEquals(listOf(ClipRange(59_000L, 64_000L), ClipRange(9_000L, 14_000L)), plan)
     }
 
     // peakSpectrogramWindow

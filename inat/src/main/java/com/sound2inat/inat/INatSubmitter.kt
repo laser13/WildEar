@@ -27,9 +27,8 @@ import java.util.TimeZone
  *
  * For each selected detection:
  *   1. Resolve scientific name → iNat taxon id.
- *   2. Plan upload clips via [ClipPlanner] (clustered by time gap, capped at
- *      5 clips × 60 s each) and write each clip + its PNG spectrogram into a
- *      per-species temp file set.
+ *   2. Plan upload clips via [ClipPlanner] and write each clip + its PNG
+ *      spectrogram into a per-species temp file set.
  *   3. POST /observations with the resolved taxon, GPS, and observed_on.
  *   4. POST /observation_sounds for each clip and POST /observation_photos
  *      for each matching spectrogram.
@@ -413,7 +412,7 @@ class INatSubmitter(
                     android.util.Log.w(LOG_TAG, "trim failed for ${det.taxonScientificName} clip $idx", it)
                     return@mapIndexedNotNull null
                 }
-            // The spectrogram is drawn only for the densest sub-window of the
+            // The spectrogram is drawn only for the best sub-window of the
             // clip (capped at MAX_SPECTROGRAM_S) so iNat thumbnails stay
             // readable. Audio upload still uses the full WAV.
             val peakAbs = ClipPlanner.peakSpectrogramWindow(range, ranges)

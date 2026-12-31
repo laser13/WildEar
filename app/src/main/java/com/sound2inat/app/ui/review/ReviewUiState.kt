@@ -153,7 +153,7 @@ fun ReviewUiState.clipPreview(): ClipPreview? {
         ?: candidates.firstOrNull()
         ?: return null
     // Runs inside composition: a stored duration shorter than the detections (wall-clock drift during
-    // recording) makes ClipPlanner throw, which would crash the screen on every open.
+    // recording) can make ClipPlanner throw, which would crash the screen on every open.
     val clips = runCatching {
         ClipPlanner.plan(row.fragmentRanges, row.firstSeenMs, row.lastSeenMs, durationMs)
     }.getOrDefault(emptyList())

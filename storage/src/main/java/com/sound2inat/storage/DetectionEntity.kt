@@ -34,7 +34,7 @@ data class DetectionEntity(
      */
     val sources: String? = null,
     /**
-     * Window time ranges serialised as `"startMs:endMs,startMs:endMs,…"`.
+     * Window time ranges serialised as `"startMs:endMs[:confidence],…"`.
      * Empty string for rows written before v5 (pre-fragment-range tracking).
      */
     val fragmentRanges: String = "",
