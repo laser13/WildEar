@@ -1,5 +1,6 @@
 package com.sound2inat.app.ui.review
 
+import com.sound2inat.audio.RumbleProfile
 import com.sound2inat.inat.ClipPlanner
 import com.sound2inat.inat.ClipRange
 import com.sound2inat.inat.ObservationDetail
@@ -116,6 +117,8 @@ data class ReviewUiState(
     val exportEffect: ReviewExportEffect? = null,
     /** Species whose upload clips are previewed: the last one ticked (see [clipPreview]). */
     val clipFocusId: Long? = null,
+    /** Rumble of cars and wind along the recording; null until measured. */
+    val rumble: RumbleProfile? = null,
 ) {
     /**
      * [incompleteObservations] minus the species that the in-flight submission
@@ -144,7 +147,10 @@ data class ClipPreview(val detectionId: Long, val clips: List<ClipRange>)
 fun ReviewUiState.canReject(scientificName: String): Boolean =
     !(inatSubmission is InatSubmissionState.InProgress && scientificName in pendingSubmissionSpecies.orEmpty())
 
-/** Focused species if still ticked, else the first ticked one; null when nothing (not yet uploaded) is ticked. */
+/**
+ * Focused species if still ticked, else the first ticked one; null when nothing (not yet uploaded) is ticked.
+ * Has no clips until [ReviewUiState.rumble] is measured: the upload may choose others.
+ */
 fun ReviewUiState.clipPreview(): ClipPreview? {
     // Uploaded species stay ticked but will not be uploaded again: no clips to preview for them.
     val uploaded = inatObservations.mapTo(HashSet()) { it.scientificName }
@@ -152,10 +158,11 @@ fun ReviewUiState.clipPreview(): ClipPreview? {
     val row = candidates.firstOrNull { it.detectionId == clipFocusId }
         ?: candidates.firstOrNull()
         ?: return null
+    val measured = rumble ?: return ClipPreview(row.detectionId, emptyList())
     // Runs inside composition: a stored duration shorter than the detections (wall-clock drift during
     // recording) can make ClipPlanner throw, which would crash the screen on every open.
     val clips = runCatching {
-        ClipPlanner.plan(row.fragmentRanges, row.firstSeenMs, row.lastSeenMs, durationMs)
+        ClipPlanner.plan(row.fragmentRanges, row.firstSeenMs, row.lastSeenMs, durationMs, measured)
     }.getOrDefault(emptyList())
     return ClipPreview(row.detectionId, clips)
 }

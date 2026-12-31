@@ -456,6 +456,17 @@ class ReviewViewModelTest {
     }
 
     @Test
+    fun `clips appear once the opened recording is measured, even if its audio is unreadable`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val vm = clipVm(FakeAudioPlayer())
+            vm.toggle(vm.state.value.species.single().detectionId, selected = true)
+
+            vm.ensureVisuals(tmp.root)
+
+            assertThat(vm.state.value.clipPreview()?.clips).isNotEmpty()
+        }
+
+    @Test
     fun `ensureVisuals populates spectrogramPreview and waveformPeaks`() =
         runTest(UnconfinedTestDispatcher()) {
             val draftId = "d7"

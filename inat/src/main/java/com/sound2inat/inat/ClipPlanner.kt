@@ -1,5 +1,6 @@
 package com.sound2inat.inat
 
+import com.sound2inat.audio.RumbleProfile
 import com.sound2inat.inference.FragmentRange
 
 internal const val CLUSTER_GAP_MS = 30_000L
@@ -23,6 +24,14 @@ private const val SCORE_STEP_MS = 500L
 private const val UNKNOWN_CONFIDENCE = 0.05f
 
 /**
+ * Confidence taken off per decibel of rumble above the tolerated level. Tuned on
+ * field recordings: a larger penalty starts to trade away places where the
+ * species is heard better.
+ */
+private const val RUMBLE_PENALTY_PER_DB = 0.04f
+private const val TOLERATED_RUMBLE_DB = 6f
+
+/**
  * Maximum spectrogram window length (seconds). `SpectrogramPngRenderer`
  * emits ~94 columns/second, so a 10 s window yields a ~940 px wide PNG —
  * compact enough that iNat's `large` thumbnail (max 1024 px) keeps full
@@ -44,7 +53,9 @@ data class ClipRange(val startMs: Long, val endMs: Long) {
  *
  * When windows have stored confidence, up to [MAX_SCORED_CLIPS] clips of at
  * most [MAX_SCORED_CLIP_MS] are built, each around the surest window not yet
- * covered, so the surest clip comes first.
+ * covered, so the surest clip comes first. Rumble of cars and wind lowers
+ * confidence, which moves clips off it when the species is heard nearly as well
+ * elsewhere.
  *
  * Algorithm when no window has it:
  *   1. Sort detection [FragmentRange]s by `startMs`.
@@ -68,9 +79,10 @@ object ClipPlanner {
         firstSeenMs: Long,
         lastSeenMs: Long,
         recordingDurationMs: Long,
+        rumble: RumbleProfile,
     ): List<ClipRange> {
         if (fragmentRanges.any { it.confidence != null }) {
-            return planByConfidence(fragmentRanges, recordingDurationMs)
+            return planByConfidence(fragmentRanges, recordingDurationMs, rumble)
         }
 
         val maxClipMs = MAX_UNSCORED_CLIP_S * 1000L
@@ -111,12 +123,16 @@ object ClipPlanner {
         return kept.map { it.clip }.sortedBy { it.startMs }
     }
 
-    private fun planByConfidence(ranges: List<FragmentRange>, recordingDurationMs: Long): List<ClipRange> {
+    private fun planByConfidence(
+        ranges: List<FragmentRange>,
+        recordingDurationMs: Long,
+        rumble: RumbleProfile,
+    ): List<ClipRange> {
         val clips = mutableListOf<ClipRange>()
         // The stored duration can be shorter than the audio (wall-clock drift during recording).
         var free = ranges.filter { it.startMs < recordingDurationMs }.sortedBy { it.startMs }
         while (free.isNotEmpty() && clips.size < MAX_SCORED_CLIPS) {
-            val best = surestSpan(free, MAX_SCORED_CLIP_MS - 2 * CLIP_PADDING_MS)
+            val best = surestSpan(free, MAX_SCORED_CLIP_MS - 2 * CLIP_PADDING_MS, rumble)
             val clip = padded(best.startMs, best.endMs, recordingDurationMs)
             clips += clip
             free = free.filter {
@@ -130,25 +146,35 @@ object ClipPlanner {
      * The span of whole windows, at most [maxMs] long, around the surest window
      * of [sorted]. Among such spans the one with the highest confidence summed
      * over time wins. Overlapping windows count once, by the surest one, so a
-     * model with a shorter hop does not outweigh the other. [sorted] is
-     * non-empty and ordered by start.
+     * model with a shorter hop does not outweigh the other. Moments with
+     * [rumble] lose confidence throughout. [sorted] is non-empty and ordered by
+     * start.
      */
-    private fun surestSpan(sorted: List<FragmentRange>, maxMs: Long): ClipRange {
-        val surest = sorted.maxBy { it.sureness }
+    private fun surestSpan(sorted: List<FragmentRange>, maxMs: Long, rumble: RumbleProfile): ClipRange {
+        val surest = sorted.maxBy { it.sureness - rumble.meanPenalty(it) }
         val spans = sorted
             .filter { it.startMs <= surest.startMs && surest.endMs <= it.startMs + maxMs }
-            .map { first ->
-                sorted.filter { it.startMs >= first.startMs && it.endMs <= first.startMs + maxMs }
+            .flatMap { first ->
+                val inReach = sorted.filter { it.startMs >= first.startMs && it.endMs <= first.startMs + maxMs }
+                inReach.map { it.endMs }.filter { it >= surest.endMs }.distinct()
+                    .map { end -> inReach.filter { it.endMs <= end } }
             }
             .ifEmpty { listOf(listOf(surest)) }
-        val best = spans.maxBy(::summedSureness)
+        val best = spans.maxBy { summedSureness(it, rumble) }
         return ClipRange(best.first().startMs, best.maxOf { it.endMs })
     }
 
-    private fun summedSureness(span: List<FragmentRange>): Double =
+    private fun summedSureness(span: List<FragmentRange>, rumble: RumbleProfile): Double =
         (span.first().startMs until span.maxOf { it.endMs } step SCORE_STEP_MS).sumOf { t ->
-            span.maxOf { if (t in it.startMs until it.endMs) it.sureness else 0f }.toDouble()
+            val sureness = span.maxOf { if (t in it.startMs until it.endMs) it.sureness else 0f }
+            (sureness - rumble.penaltyAt(t)).toDouble()
         }
+
+    private fun RumbleProfile.meanPenalty(range: FragmentRange): Double =
+        (range.startMs until range.endMs step SCORE_STEP_MS).map { penaltyAt(it) }.average()
+
+    private fun RumbleProfile.penaltyAt(ms: Long): Float =
+        (excessDbAt(ms) - TOLERATED_RUMBLE_DB).coerceAtLeast(0f) * RUMBLE_PENALTY_PER_DB
 
     private val FragmentRange.sureness: Float get() = confidence ?: UNKNOWN_CONFIDENCE
 
@@ -178,6 +204,7 @@ object ClipPlanner {
     fun peakSpectrogramWindow(
         clipRange: ClipRange,
         fragmentRanges: List<FragmentRange>,
+        rumble: RumbleProfile,
     ): ClipRange {
         val maxMs = MAX_SPECTROGRAM_S * 1000L
         if (clipRange.durationMs <= maxMs) return clipRange
@@ -187,7 +214,7 @@ object ClipPlanner {
         val centre: Long = if (inClip.isEmpty()) {
             (clipRange.startMs + clipRange.endMs) / 2L
         } else if (inClip.any { it.confidence != null }) {
-            surestSpan(inClip.sortedBy { it.startMs }, maxMs).let { (it.startMs + it.endMs) / 2L }
+            surestSpan(inClip.sortedBy { it.startMs }, maxMs, rumble).let { (it.startMs + it.endMs) / 2L }
         } else {
             // Score each candidate by the count of inClip ranges intersecting
             // the window centred on its midpoint, clamped to clipRange.
