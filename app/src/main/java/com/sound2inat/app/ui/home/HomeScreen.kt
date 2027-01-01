@@ -44,6 +44,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -55,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.pluralStringResource
@@ -388,6 +390,7 @@ private fun RecordingThumbnail(
     icon: ImageVector,
     iconBg: Color,
 ) {
+    val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(RECORDING_THUMB_CORNER_DP.dp)
     Box(
         modifier = Modifier
@@ -399,7 +402,8 @@ private fun RecordingThumbnail(
         Icon(
             icon,
             contentDescription = null,
-            tint = onScrimLight,
+            // outline has no paired "on" colour.
+            tint = colors.contentColorFor(iconBg).takeOrElse { colors.surface },
             modifier = Modifier.size(STATUS_ICON_INNER_DP.dp),
         )
     }
