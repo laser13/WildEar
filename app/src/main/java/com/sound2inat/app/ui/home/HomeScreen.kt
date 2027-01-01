@@ -76,7 +76,6 @@ import com.sound2inat.app.ui.common.datedSections
 import com.sound2inat.app.ui.common.groupDatedItems
 import com.sound2inat.app.ui.formatDurationMs
 import com.sound2inat.app.ui.theme.iNatGreen
-import com.sound2inat.app.ui.theme.onScrimLight
 import com.sound2inat.inference.RegionalStatus
 import com.sound2inat.storage.DraftStatus
 import kotlinx.coroutines.flow.Flow
@@ -457,7 +456,7 @@ private fun SpeciesPhotoTile(
             Icon(
                 Icons.Filled.Eco,
                 contentDescription = item.commonName ?: item.scientificName,
-                tint = onScrimLight,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(STATUS_ICON_INNER_DP.dp),
             )
         }

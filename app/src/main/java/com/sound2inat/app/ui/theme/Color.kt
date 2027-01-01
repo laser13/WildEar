@@ -24,7 +24,7 @@ val detectionCardUnlikelyLight = Color(0xFFFFDAD6) // same as errorContainerLigh
 val detectionCardLikelyDark = Color(0xFF3A4E2C) // warm olive-forest, more yellow than cool #2C4E38
 val detectionCardUnlikelyDark = Color(0xFF4E2A2A) // muted wine/terracotta — softer than #93000A
 
-/** Fixed white for content drawn over a dark scrim/gradient (status badge,
+/** Fixed white for content drawn over a dark scrim/gradient (the
  *  backlog-hint pill). Theme-independent on purpose — these sit over an
  *  always-dark overlay, so onSurface (which flips with theme) would be wrong. */
 val onScrimLight = Color(0xFFFFFFFF)
