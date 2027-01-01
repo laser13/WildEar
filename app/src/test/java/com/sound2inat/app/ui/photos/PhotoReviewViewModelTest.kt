@@ -15,7 +15,6 @@ import com.sound2inat.inat.PhotoSubmitResult
 import com.sound2inat.inat.PhotoSubmitter
 import com.sound2inat.inat.PhotoVisionLadder
 import com.sound2inat.inat.PhotoVisionSuggestion
-import com.sound2inat.inat.PhotoVisionTarget
 import com.sound2inat.inat.PhotoVisionUseCase
 import com.sound2inat.inat.SubmissionProgress
 import com.sound2inat.storage.PhotoDraftRepository
@@ -115,17 +114,6 @@ class PhotoReviewViewModelTest {
     }
 
     @Test
-    fun `save details updates review state`() = runTest {
-        val draftId = repo.createDraft(1L, latitude = null, longitude = null, accuracyMeters = null)
-        val vm = viewModel(draftId)
-
-        vm.saveDetails("Quercus robur", "English Oak", 123L, "old tree")
-
-        assertThat(vm.state.value.taxonScientificName).isEqualTo("Quercus robur")
-        assertThat(vm.state.value.description).isEqualTo("old tree")
-    }
-
-    @Test
     fun `successful upload state survives later draft emissions`() = runTest {
         val draftId = repo.createDraft(1L, latitude = null, longitude = null, accuracyMeters = null)
         val submitter = fakeSubmitter { _, _ -> PhotoSubmitResult.Ok("https://inat.test/observations/1") }
@@ -161,7 +149,10 @@ class PhotoReviewViewModelTest {
         )
         val vm = viewModel(draftId)
 
-        vm.cropImageSquare("p1")
+        vm.cropImage(
+            "p1",
+            PhotoCropRequest(frameSizePx = 2, scale = 1f, offsetX = 0f, offsetY = 0f),
+        )
 
         val image = vm.state.value.images.single()
         assertThat(image.id).isEqualTo("p1")
@@ -464,7 +455,7 @@ class PhotoReviewViewModelTest {
         assertThat(vm.state.value.vision.ladder).isNotNull()
         assertThat(visionCalledWithObservationId).isEqualTo(777L)
 
-        vm.applyVision(PhotoVisionTarget.SPECIES)
+        vm.applyVisionSuggestion(fakeLadder.topCandidates.single())
 
         repeat(50) {
             if (vm.state.value.vision.message != null) return@repeat
@@ -488,62 +479,6 @@ class PhotoReviewViewModelTest {
         assertThat(vm.state.value.vision.error).isEqualTo(
             "Upload this photo observation before requesting iNaturalist suggestions.",
         )
-    }
-
-    @Test
-    fun `apply genus vision does not submit species when genus is unavailable`() = runTest {
-        val draftId = repo.createDraft(1L, latitude = null, longitude = null, accuracyMeters = null)
-        repo.markIncompleteUpload(
-            draftId,
-            observationId = 777L,
-            observationUuid = "uuid-777",
-            observationUrl = "https://www.inaturalist.org/observations/777",
-        )
-        repo.markPhotoUploadComplete(draftId)
-        server.enqueue(observationDetailResponse())
-        val fakeLadder = PhotoVisionLadder(
-            topCandidates = listOf(
-                PhotoVisionSuggestion(
-                    taxonId = 102L,
-                    scientificName = "Ammophila sabulosa",
-                    commonName = "Sand wasp",
-                    rank = "species",
-                    rankLevel = 10,
-                    score = 0.71,
-                    iconicTaxonName = "Insecta",
-                ),
-            ),
-        )
-        var identificationCalled = false
-        val visionUseCase = object : PhotoVisionUseCase(client) {
-            override suspend fun scoreSuggestions(token: String, observationId: Long): PhotoVisionLadder =
-                fakeLadder
-        }
-        val annotationUseCase = object : PhotoAnnotationUseCase(client) {
-            override suspend fun addIdentification(
-                token: String,
-                observationId: Long,
-                suggestion: PhotoVisionSuggestion,
-            ) {
-                identificationCalled = true
-            }
-        }
-        val vm = viewModel(
-            draftId,
-            visionUseCase = visionUseCase,
-            annotationUseCase = annotationUseCase,
-            submitter = fakeSubmitter { _, _ -> error("submit not expected") },
-        )
-
-        vm.loadVisionSuggestions()
-        repeat(50) {
-            if (vm.state.value.vision.ladder != null) return@repeat
-            delay(10)
-        }
-        vm.applyVision(PhotoVisionTarget.GENUS)
-
-        assertThat(identificationCalled).isFalse()
-        assertThat(vm.state.value.vision.error).contains("No genus suggestion available")
     }
 
     @Test

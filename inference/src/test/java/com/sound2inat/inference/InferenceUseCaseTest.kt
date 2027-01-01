@@ -279,115 +279,14 @@ class InferenceUseCaseTest {
             models = listOf(root),
             modelManager = fakeModelManager(modelFile, labelsFile),
             settings = fakeSettings(),
-            parallelism = 2, // fails to compile until parameter exists
         )
 
         val outcome = job.run(perchWav.absolutePath, null, null, 0L) {}
 
         assertThat(outcome).isInstanceOf(PerchAnalysisOutcome.Success::class.java)
-        // All parallelism instances are created via newInstance() — the DI singleton is not consumed.
-        assertThat(newInstanceCalls).isEqualTo(2)
-        assertThat(closedFlags).hasSize(3) // root (not consumed) + 2 instances
-        assertThat(closedFlags[0]).isFalse() // root/DI-singleton is NOT closed
-        assertThat(closedFlags.drop(1).all { it }).isTrue() // both instances are closed
-    }
-
-    @Test
-    fun `ProductionPerchAnalysisJob load failure closes already-loaded instances`() = runTest {
-        val modelFile = tmp.newFile("pf_model.tflite").apply { writeBytes(byteArrayOf(0)) }
-        val labelsFile = tmp.newFile("pf_labels.csv").apply {
-            writeText("inat2024_fsd50k\nRana temporaria\n")
-        }
-
-        var loadCount = 0
-        var firstInstanceClosed = false
-        var secondInstanceClosed = false
-        var newInstanceCallCount = 0
-
-        // Instances returned by newInstance(): first loads OK, second throws.
-        val firstInstance = object : BioacousticModel {
-            override val modelId = ModelIds.PERCH
-            override val modelVersion = "2"
-            override val expectedSampleRateHz = 32_000
-            override val windowMs = 5_000L
-            override suspend fun load(modelFile: File, labelsFile: File) { loadCount++ }
-            override suspend fun predict(
-                pcmFloat32: FloatArray,
-                sampleRateHz: Int,
-                latitude: Double?,
-                longitude: Double?,
-                observedAtMillis: Long,
-                windowStartMs: Long,
-                windowEndMs: Long,
-            ) = emptyList<WindowPrediction>()
-            override fun close() { firstInstanceClosed = true }
-            override fun newInstance(): BioacousticModel = this
-        }
-
-        val secondInstance = object : BioacousticModel {
-            override val modelId = ModelIds.PERCH
-            override val modelVersion = "2"
-            override val expectedSampleRateHz = 32_000
-            override val windowMs = 5_000L
-            override suspend fun load(modelFile: File, labelsFile: File) {
-                throw RuntimeException("OOM on second load")
-            }
-            override suspend fun predict(
-                pcmFloat32: FloatArray,
-                sampleRateHz: Int,
-                latitude: Double?,
-                longitude: Double?,
-                observedAtMillis: Long,
-                windowStartMs: Long,
-                windowEndMs: Long,
-            ) = emptyList<WindowPrediction>()
-            override fun close() { secondInstanceClosed = true }
-            override fun newInstance(): BioacousticModel = this
-        }
-
-        val root = object : BioacousticModel {
-            override val modelId = ModelIds.PERCH
-            override val modelVersion = "2"
-            override val expectedSampleRateHz = 32_000
-            override val windowMs = 5_000L
-            override suspend fun load(modelFile: File, labelsFile: File) = Unit // root is never loaded
-            override suspend fun predict(
-                pcmFloat32: FloatArray,
-                sampleRateHz: Int,
-                latitude: Double?,
-                longitude: Double?,
-                observedAtMillis: Long,
-                windowStartMs: Long,
-                windowEndMs: Long,
-            ) = emptyList<WindowPrediction>()
-            override fun close() = Unit // root is never closed (it's the DI singleton)
-            override fun newInstance(): BioacousticModel {
-                newInstanceCallCount++
-                return if (newInstanceCallCount == 1) firstInstance else secondInstance
-            }
-        }
-
-        val job = ProductionPerchAnalysisJob(
-            models = listOf(root),
-            modelManager = fakeModelManager(modelFile, labelsFile),
-            settings = fakeSettings(),
-            parallelism = 2,
-        )
-
-        // Use any valid WAV — even a short silent one, since we never get to inference.
-        val shortWav = tmp.newFile("short.wav").also { f ->
-            val w = WavWriter(f, sampleRate = 32_000, channels = 1, bitsPerSample = 16)
-            w.open()
-            w.writeShorts(ShortArray(320), 0, 320)
-            w.close()
-        }
-
-        val outcome = job.run(shortWav.absolutePath, null, null, 0L) {}
-
-        assertThat(outcome).isInstanceOf(PerchAnalysisOutcome.Failure::class.java)
-        assertThat(loadCount).isEqualTo(1) // first instance loaded successfully
-        assertThat(firstInstanceClosed).isTrue() // first instance closed in guard
-        assertThat(secondInstanceClosed).isFalse() // second instance never loaded, so not closed
+        // The shared instance is left alone; the run uses and closes its own.
+        assertThat(newInstanceCalls).isEqualTo(1)
+        assertThat(closedFlags).containsExactly(false, true).inOrder()
     }
 
     @Test

@@ -481,7 +481,6 @@ private object StubBioModel : BioacousticModel {
 
 private class FakeLiveEngine : LiveInferenceEngine(
     model = StubBioModel,
-    spectralSubtractor = null,
     sampleRateHz = 48_000,
 ) {
     private val emitter = MutableSharedFlow<WindowPrediction>(extraBufferCapacity = 64)

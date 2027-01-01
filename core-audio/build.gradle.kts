@@ -36,7 +36,6 @@ detekt {
 
 dependencies {
     implementation(libs.androidx.core.ktx)
-    implementation(libs.jtransforms)
 
     testImplementation(libs.junit)
     testImplementation(libs.truth)

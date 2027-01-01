@@ -9,25 +9,6 @@ import java.io.FileOutputStream
 import javax.inject.Inject
 
 open class PhotoImageCropper @Inject constructor() {
-    suspend fun cropCenterSquare(source: File, destination: File): CroppedImageInfo =
-        withContext(Dispatchers.IO) {
-            require(source.exists() && source.length() > 0) { "Source photo missing: ${source.absolutePath}" }
-            destination.parentFile?.mkdirs()
-
-            val bitmap = loadBitmap(source)
-            val bounds = PhotoImageBounds(width = bitmap.width, height = bitmap.height)
-            val region = centerSquareRegion(bounds)
-            decodeRegionToFile(
-                source = bitmap,
-                destination = destination,
-                left = region.left,
-                top = region.top,
-                width = region.width,
-                height = region.height,
-                region = region,
-            )
-        }
-
     suspend fun cropFromViewport(
         source: File,
         destination: File,
@@ -47,33 +28,6 @@ open class PhotoImageCropper @Inject constructor() {
             height = region.height,
             region = region,
         )
-    }
-
-    suspend fun copyOriented(
-        source: File,
-        destination: File,
-        rotationDegrees: Int = 0,
-    ): CroppedImageInfo = withContext(Dispatchers.IO) {
-        require(source.exists() && source.length() > 0) { "Source photo missing: ${source.absolutePath}" }
-        destination.parentFile?.mkdirs()
-        val bitmap = rotateBitmap(loadBitmap(source), rotationDegrees)
-        FileOutputStream(destination).use { out ->
-            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)) {
-                error("Could not write photo copy to ${destination.absolutePath}")
-            }
-        }
-        val info = CroppedImageInfo(
-            width = bitmap.width,
-            height = bitmap.height,
-            cropRegion = CropRegion(
-                left = 0,
-                top = 0,
-                width = minOf(bitmap.width, bitmap.height),
-                height = minOf(bitmap.width, bitmap.height),
-            ),
-        )
-        bitmap.recycle()
-        info
     }
 
     private fun coverScale(
@@ -99,13 +53,6 @@ open class PhotoImageCropper @Inject constructor() {
             source.recycle()
         }
         return rotated
-    }
-
-    internal fun centerSquareRegion(bounds: PhotoImageBounds): CropRegion {
-        val cropSize = minOf(bounds.width, bounds.height)
-        val left = ((bounds.width - cropSize) / 2).coerceAtLeast(0)
-        val top = ((bounds.height - cropSize) / 2).coerceAtLeast(0)
-        return CropRegion(left = left, top = top, width = cropSize, height = cropSize)
     }
 
     internal fun viewportRegion(bounds: PhotoImageBounds, request: PhotoCropRequest): CropRegion {

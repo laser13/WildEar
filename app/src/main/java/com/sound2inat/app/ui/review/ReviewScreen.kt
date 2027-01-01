@@ -161,8 +161,6 @@ private fun ReviewPage(
     val state by vm.state.collectAsStateWithLifecycle()
     val displayPlane by vm.spectrogramDisplayPlane.collectAsStateWithLifecycle()
     val spectrogramConfig by vm.spectrogramConfig.collectAsStateWithLifecycle()
-    val waveformPeaks by vm.waveformPeaks.collectAsStateWithLifecycle()
-    val windowPreds by vm.windowPreds.collectAsStateWithLifecycle()
     val highlight by vm.highlight.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
@@ -324,19 +322,14 @@ private fun ReviewPage(
                 }
                 item {
                     val clipPreview = remember(state) { state.clipPreview() }
-                    WaveformAndSpectrogram(
-                        peaks = waveformPeaks,
+                    ReviewSpectrogram(
                         displayPlane = displayPlane,
                         spectrogramConfig = spectrogramConfig,
                         durationMs = state.durationMs,
                         positionFlow = vm.playerPosition,
                         onSeek = vm::seekTo,
                         visualsLoading = state.visualsLoading,
-                        windowPreds = windowPreds,
-                        species = state.species.filterNot { it.isRejected },
-                        highlight = highlight,
                         selectedClips = clipPreview?.clips.orEmpty(),
-                        onWindowTap = vm::onWindowTapped,
                     )
                     // The row keeps its height when empty: ticking the first species must not push the list down.
                     Box(Modifier.heightIn(min = CLIP_ROW_MIN_HEIGHT_DP.dp), contentAlignment = Alignment.CenterStart) {
@@ -966,7 +959,7 @@ private fun PlayerControls(
     }
     // Slider removed — the spectrogram already shows position via the red
     // cursor line, and tap-to-seek on the spectrogram itself replaces the
-    // drag-to-seek functionality. See WaveformAndSpectrogram.
+    // drag-to-seek functionality. See ReviewSpectrogram.
 }
 
 @Suppress("FunctionNaming")
@@ -1042,16 +1035,7 @@ private fun HabitatPhotoStrip(
     }
 }
 
-private fun qualityGradeLabel(grade: String): String = when (grade) {
-    "research" -> "Research Grade"
-    "needs_id" -> "Needs ID"
-    "casual" -> "Casual"
-    else -> grade.replace('_', ' ').replaceFirstChar { it.uppercase() }
-}
-
 private const val PERCENT = 100f
-private const val DENOISE_HELP_SIZE_DP = 24
-private const val DENOISE_HELP_ICON_SIZE_DP = 18
 private const val PHOTO_CORNER_DP = 8
 private const val HABITAT_PHOTO_SIZE_DP = 56
 private const val DELETE_TOUCH_DP = 48

@@ -9,8 +9,8 @@ import com.sound2inat.audio.SpectrogramVisualPipeline
  *
  * Both [palette] and [gainDb] are nullable; null means "follow the live-recording
  * defaults" (INK palette, 0 dB gain). The frequency range is the live view's
- * linear 0–11 kHz. Use [effectiveRangeSpec], [effectivePalette] and
- * [effectiveGainDb] when you need a concrete value for rendering.
+ * linear 0–11 kHz. Use [effectiveRangeSpec] and [effectivePalette] when you
+ * need a concrete value for rendering.
  */
 data class ReviewSpectrogramConfig(
     val palette: SpectrogramPalette? = null,
@@ -21,9 +21,6 @@ data class ReviewSpectrogramConfig(
 
     val effectivePalette: SpectrogramPalette
         get() = palette ?: SpectrogramPalette.INK
-
-    val effectiveGainDb: Float
-        get() = gainDb ?: 0f
 
     companion object {
         val BirdDefault = ReviewSpectrogramConfig()

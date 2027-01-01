@@ -106,26 +106,11 @@ val PhotoReviewUiState.observationUrl: String?
 val PhotoReviewUiState.canRunVision: Boolean
     get() = inatObservationId != null && !vision.isLoading
 
-val PhotoReviewUiState.isUploading: Boolean
-    get() = isSubmitting && !isUploaded
-
 val PhotoReviewUiState.shouldShowIncompleteRecovery: Boolean
     get() = incompleteObservation != null && !isSubmitting
 
 val PhotoReviewUiState.resolvedObservationId: Long?
     get() = inatObservationId ?: observationIdFromUrl(observationUrl)
-
-data class PhotoRankActionUi(
-    val label: String,
-    val suggestion: PhotoVisionSuggestion,
-)
-
-fun PhotoVisionLadder.availableRankActions(): List<PhotoRankActionUi> = buildList {
-    higherTaxa.firstOrNull { it.rank == "genus" }
-        ?.let { add(PhotoRankActionUi("Use genus only", it)) }
-    higherTaxa.firstOrNull { it.rank == "family" }
-        ?.let { add(PhotoRankActionUi("Use family only", it)) }
-}
 
 fun PhotoVisionLadder.visibleSuggestions(showAll: Boolean): List<PhotoVisionSuggestion> =
     if (showAll || topCandidates.size <= 3) topCandidates else topCandidates.take(3)

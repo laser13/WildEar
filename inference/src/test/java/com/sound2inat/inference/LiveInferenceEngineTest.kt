@@ -57,8 +57,6 @@ class LiveInferenceEngineTest {
         val model = fakeModel("Turdus merula", 0.9f)
         val engine = LiveInferenceEngine(
             model = model,
-            spectralSubtractor = null, // disable to isolate timing
-            usePreprocessing = false, // disable for predictability
             sampleRateHz = sampleRateHz,
             windowSamples = windowSamples,
             hopSamples = hopSamples,
@@ -82,8 +80,6 @@ class LiveInferenceEngineTest {
         val model = fakeModel("X x", 0.5f)
         val engine = LiveInferenceEngine(
             model = model,
-            spectralSubtractor = null,
-            usePreprocessing = false,
             sampleRateHz = sampleRateHz,
             windowSamples = windowSamples,
             hopSamples = hopSamples,
@@ -106,8 +102,6 @@ class LiveInferenceEngineTest {
     fun `stop without feed completes cleanly`() = runTest(UnconfinedTestDispatcher()) {
         val engine = LiveInferenceEngine(
             model = fakeModel("x", 0f),
-            spectralSubtractor = null,
-            usePreprocessing = false,
             sampleRateHz = sampleRateHz,
             windowSamples = windowSamples,
             hopSamples = hopSamples,
@@ -120,8 +114,6 @@ class LiveInferenceEngineTest {
     fun `stop is idempotent`() = runTest(UnconfinedTestDispatcher()) {
         val engine = LiveInferenceEngine(
             model = fakeModel("x", 0f),
-            spectralSubtractor = null,
-            usePreprocessing = false,
             sampleRateHz = sampleRateHz,
             windowSamples = windowSamples,
             hopSamples = hopSamples,
@@ -136,8 +128,6 @@ class LiveInferenceEngineTest {
     fun `feed in tiny blocks still emits at correct cadence`() = runTest(UnconfinedTestDispatcher()) {
         val engine = LiveInferenceEngine(
             model = fakeModel("Y", 0.5f),
-            spectralSubtractor = null,
-            usePreprocessing = false,
             sampleRateHz = sampleRateHz,
             windowSamples = windowSamples,
             hopSamples = hopSamples,
@@ -163,87 +153,6 @@ class LiveInferenceEngineTest {
         collector.cancel()
     }
 
-    // ── Preprocessing flag tests ──────────────────────────────────────────────
-
-    /** Spy SpectralSubtractor that records whether process() was called. */
-    private class SpySpectralSubtractor : SpectralSubtractor() {
-        var called = false
-        override fun process(window: FloatArray): FloatArray {
-            called = true
-            return super.process(window)
-        }
-    }
-
-    /**
-     * Verify [LiveInferenceEngine.usePreprocessing] defaults to false (raw-first).
-     * This is a structural test — it checks the flag value directly rather than
-     * observable audio effects (HPF accuracy is covered in AudioPreprocessorTest).
-     */
-    @Test
-    fun `usePreprocessing defaults to false (raw-first)`() {
-        val engine = LiveInferenceEngine(
-            model = fakeModel("x", 0f),
-            spectralSubtractor = null,
-            sampleRateHz = sampleRateHz,
-            windowSamples = windowSamples,
-            hopSamples = hopSamples,
-        )
-        assertThat(engine.usePreprocessing).isFalse()
-    }
-
-    @Test
-    fun `usePreprocessing=true flag is stored and readable`() {
-        val engine = LiveInferenceEngine(
-            model = fakeModel("x", 0f),
-            spectralSubtractor = null,
-            sampleRateHz = sampleRateHz,
-            windowSamples = windowSamples,
-            hopSamples = hopSamples,
-            usePreprocessing = true,
-        )
-        assertThat(engine.usePreprocessing).isTrue()
-    }
-
-    /**
-     * SpectralSubtractor that signals a latch when process() is first called.
-     * Used to reliably detect whether the preprocessing path was taken,
-     * independently of test-scheduler timing.
-     */
-    private class LatchSpectralSubtractor : SpectralSubtractor() {
-        private val latch = java.util.concurrent.CountDownLatch(1)
-        var called = false
-        fun awaitCalledOrTimeout(ms: Long): Boolean {
-            return latch.await(ms, java.util.concurrent.TimeUnit.MILLISECONDS)
-        }
-        override fun process(window: FloatArray): FloatArray {
-            called = true
-            latch.countDown()
-            return super.process(window)
-        }
-    }
-
-    @Test
-    fun `usePreprocessing=false skips spectral subtractor even when one is provided`() = runTest(
-        UnconfinedTestDispatcher()
-    ) {
-        val spy = SpySpectralSubtractor()
-        val engine = LiveInferenceEngine(
-            model = fakeModel("X", 0.5f),
-            spectralSubtractor = spy,
-            sampleRateHz = sampleRateHz,
-            windowSamples = windowSamples,
-            hopSamples = hopSamples,
-            usePreprocessing = false, // explicit — subtractor must NOT be called
-        )
-        engine.start(backgroundScope)
-        engine.feed(FloatArray(windowSamples) { 0.1f })
-        runCurrent()
-        engine.drainAndStop()
-        runCurrent()
-
-        assertThat(spy.called).isFalse()
-    }
-
     // ── Backpressure / queue-rejection accounting ─────────────────────────────
 
     /**
@@ -261,11 +170,9 @@ class LiveInferenceEngineTest {
         hopSamples: Int,
     ) : LiveInferenceEngine(
         model = model,
-        spectralSubtractor = null,
         sampleRateHz = sampleRateHz,
         windowSamples = windowSamples,
         hopSamples = hopSamples,
-        usePreprocessing = false,
     ) {
         override fun trySendWindow(window: Window): Boolean = false
 
@@ -327,8 +234,6 @@ class LiveInferenceEngineTest {
         }
         val engine = LiveInferenceEngine(
             model = slowModel,
-            spectralSubtractor = null,
-            usePreprocessing = false,
             sampleRateHz = sampleRateHz,
             windowSamples = windowSamples,
             hopSamples = hopSamples,
@@ -355,29 +260,5 @@ class LiveInferenceEngineTest {
         // droppedOnFull assertion vacuously.
         assertThat(firstSeen).isTrue()
         assertThat(processed.get()).isGreaterThan(0)
-    }
-
-    @Test
-    fun `usePreprocessing=true invokes spectral subtractor per window`() = runTest(UnconfinedTestDispatcher()) {
-        val latchSub = LatchSpectralSubtractor()
-        // Use a tiny window (1024 samples) to keep the FFT inside SpectralSubtractor fast.
-        val tinyWindow = 1024
-        val tinyHop = 512
-        val engine = LiveInferenceEngine(
-            model = fakeModel("X", 0.5f),
-            spectralSubtractor = latchSub,
-            sampleRateHz = sampleRateHz,
-            windowSamples = tinyWindow,
-            hopSamples = tinyHop,
-            usePreprocessing = true,
-        )
-        engine.start(backgroundScope)
-        engine.feed(FloatArray(tinyWindow) { 0.1f })
-        // Wait up to 5 s of real time for the Default-thread worker to invoke the subtractor,
-        // bypassing the virtual-clock drain-timeout issue in stop().
-        val called = latchSub.awaitCalledOrTimeout(5_000L)
-        engine.drainAndStop()
-
-        assertThat(called).isTrue()
     }
 }

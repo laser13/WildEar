@@ -43,33 +43,21 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sound2inat.app.ui.spectrogram.DisplayRangeSpec
 import com.sound2inat.audio.SpectrogramDisplayPlane
 import com.sound2inat.inat.ClipRange
-import com.sound2inat.inference.WindowPrediction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 
-/**
- * Cached mel-spectrogram view with the play cursor and (when supplied)
- * per-detection rectangles. The waveform strip was removed — at typical
- * Compose dp sizes individual peaks were unreadable and the strip just
- * stole vertical space from the spectrogram.
- */
-
+/** Spectrogram with the play cursor and the clips selected for upload. */
 @Suppress("FunctionNaming")
 @Composable
-internal fun WaveformAndSpectrogram(
-    @Suppress("UNUSED_PARAMETER") peaks: FloatArray?,
+internal fun ReviewSpectrogram(
     displayPlane: SpectrogramDisplayPlane?,
     spectrogramConfig: ReviewSpectrogramConfig,
     durationMs: Long,
     positionFlow: StateFlow<Long>,
     onSeek: (Long) -> Unit,
     visualsLoading: Boolean = false,
-    windowPreds: List<WindowPrediction> = emptyList(),
-    species: List<SpeciesRow> = emptyList(),
-    highlight: Long? = null,
     selectedClips: List<ClipRange> = emptyList(),
-    onWindowTap: (WindowPrediction) -> Unit = {},
 ) {
     // Position read is local to this subtree so the 50 ms tick from
     // MediaPlayer does not trigger recomposition of the entire Review screen.
@@ -139,9 +127,7 @@ internal fun WaveformAndSpectrogram(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(SPECTROGRAM_HEIGHT.dp)
-                // Tap-to-seek anywhere on the spectrogram. Detection-overlay
-                // taps are handled inside DetectionOverlays and don't reach
-                // here, so this fires for the bare-spectrogram regions only.
+                // Tap-to-seek anywhere on the spectrogram.
                 .pointerInput(durationMs) {
                     detectTapGestures { offset ->
                         if (durationMs > 0L) {
@@ -200,14 +186,6 @@ internal fun WaveformAndSpectrogram(
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
-                    DetectionOverlays(
-                        windowPreds = windowPreds,
-                        species = species,
-                        highlight = highlight,
-                        durationMs = durationMs,
-                        onTap = onWindowTap,
-                        modifier = Modifier.fillMaxSize(),
-                    )
                     val cursorColor = MaterialTheme.colorScheme.error
                     val selectionColor = MaterialTheme.colorScheme.primary
                     Canvas(modifier = Modifier.fillMaxSize()) {

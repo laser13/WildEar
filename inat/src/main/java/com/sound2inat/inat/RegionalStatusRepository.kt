@@ -93,11 +93,6 @@ class RegionalStatusRepository(
         cache[key] = Entry(status, nowMs())
     }
 
-    fun invalidateAll() {
-        cache.clear()
-        inFlight.clear()
-    }
-
     // 0.1° ≈ 11 km at equator — coarse enough that minor GPS jitter doesn't
     // bust the cache, fine enough that city-scale moves (e.g. 50 km) create
     // a new entry and trigger a fresh lookup.

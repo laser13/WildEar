@@ -10,9 +10,7 @@ import com.sound2inat.inat.ObservationDetail
 import com.sound2inat.inat.PhotoAnnotationUseCase
 import com.sound2inat.inat.PhotoSubmitResult
 import com.sound2inat.inat.PhotoSubmitter
-import com.sound2inat.inat.PhotoVisionPlanner
 import com.sound2inat.inat.PhotoVisionSuggestion
-import com.sound2inat.inat.PhotoVisionTarget
 import com.sound2inat.inat.PhotoVisionUseCase
 import com.sound2inat.inat.SubmissionProgress
 import com.sound2inat.storage.PhotoDraftEntity
@@ -154,24 +152,6 @@ class PhotoReviewViewModel(
         repo.deleteImage(imageId)
     }
 
-    suspend fun cropImageSquare(imageId: String) {
-        val image = repo.getImageById(imageId) ?: return
-        val current = File(image.photoPath)
-        val original = ensureOriginalPhoto(image.id, image.photoDraftId, image.originalPhotoPath, current)
-        val newPhotoFile = fileStore.newPhotoFile(image.photoDraftId, "${image.id}-${UUID.randomUUID()}")
-        val info = cropper.cropCenterSquare(original, newPhotoFile)
-        repo.updateImageCrop(
-            imageId = imageId,
-            originalPhotoPath = original.absolutePath,
-            newPhotoPath = newPhotoFile,
-            cropLeftPx = info.cropRegion.left,
-            cropTopPx = info.cropRegion.top,
-            cropSizePx = info.cropRegion.size,
-            width = info.width,
-            height = info.height,
-        )
-    }
-
     suspend fun cropImage(
         imageId: String,
         request: PhotoCropRequest,
@@ -206,21 +186,6 @@ class PhotoReviewViewModel(
 
     suspend fun deleteAlbum() {
         repo.deleteDraft(draftId)
-    }
-
-    suspend fun saveDetails(
-        taxonScientificName: String?,
-        taxonCommonName: String?,
-        taxonInatId: Long?,
-        description: String?,
-    ) {
-        repo.updateDetails(
-            draftId = draftId,
-            taxonScientificName = taxonScientificName?.trim()?.takeIf { it.isNotEmpty() },
-            taxonCommonName = taxonCommonName?.trim()?.takeIf { it.isNotEmpty() },
-            taxonInatId = taxonInatId,
-            description = description?.trim()?.takeIf { it.isNotEmpty() },
-        )
     }
 
     fun loadVisionSuggestions() {
@@ -300,19 +265,6 @@ class PhotoReviewViewModel(
                 }
             }
         }
-    }
-
-    fun clearVisionSuggestions() {
-        _state.update { it.copy(vision = PhotoVisionPanelUiState()) }
-    }
-
-    fun applyVision(target: PhotoVisionTarget) {
-        val ladder = _state.value.vision.ladder ?: return
-        val suggestion = PhotoVisionPlanner.chooseSuggestion(ladder, target) ?: run {
-            _state.update { it.copy(vision = it.vision.copy(error = "No ${target.name.lowercase()} suggestion available")) }
-            return
-        }
-        applyVisionSuggestion(suggestion, target.name.lowercase())
     }
 
     fun applyVisionSuggestion(suggestion: PhotoVisionSuggestion, label: String = suggestion.rank) {

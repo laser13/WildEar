@@ -164,8 +164,6 @@ class PhotoCaptureViewModel(
         repo.deleteDraft(draftId)
     }
 
-    fun hasPhotos(): Boolean = _state.value.photoCount > 0
-
     private suspend fun ensureDraft() {
         val existingDraftId = savedStateHandle.get<String>("draftId")
         if (!existingDraftId.isNullOrBlank()) {

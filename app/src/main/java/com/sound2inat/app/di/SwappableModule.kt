@@ -140,9 +140,7 @@ object SwappableModule {
             .getOrElse { return@LiveInferenceEngineFactory null }
         LiveInferenceEngine(
             model = birdnet,
-            spectralSubtractor = null,
             sampleRateHz = sampleRateHz,
-            usePreprocessing = false,
         )
     }
 }

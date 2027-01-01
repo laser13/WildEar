@@ -40,7 +40,6 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.coroutines.android)
     implementation(libs.okhttp)
-    implementation(libs.jtransforms)
     implementation(libs.tflite)
     implementation(libs.tflite.gpu)
 

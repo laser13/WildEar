@@ -7,11 +7,6 @@ package com.sound2inat.app.ui.review
 data class ReviewProcessingProfile(
     val spectrogramConfig: ReviewSpectrogramConfig = ReviewSpectrogramConfig.BirdDefault,
 ) {
-    val isDefault: Boolean
-        get() = this == Default
-
-    fun reset(): ReviewProcessingProfile = Default
-
     companion object {
         val Default = ReviewProcessingProfile()
     }

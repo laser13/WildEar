@@ -2,41 +2,23 @@ package com.sound2inat.inference
 
 import android.util.Log
 import com.sound2inat.audio.WavWindowReader
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.update
 import java.io.File
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Slices a mono 16-bit WAV into fixed windows hopped by [hopSeconds]
- * and calls each model per window.
+ * Slices a mono 16-bit WAV into fixed windows hopped by [hopSeconds] and calls [model] per window.
  *
- * Sequential path ([models].size == 1): one [WavWindowReader] streams windows on demand.
- * Parallel path ([models].size > 1): each model opens its OWN [WavWindowReader] (separate
- * fd, identical file) and processes its assigned frame range; results merged and sorted
- * by windowStartMs.
+ * Windows are streamed from disk, so memory holds one window (≈ 288 KB for 3 s at 48 kHz) instead
+ * of the whole recording, which would not fit the heap for an hour-long file.
  *
- * Memory note (Task B1): the previous implementation called [com.sound2inat.audio.WavPcmReader.readMono16]
- * which materialised the whole WAV as `ByteArray + ShortArray + FloatArray`, peaking at
- * roughly 4 × dataSize bytes. For a one-hour 48 kHz/16-bit/mono recording this is ~1.3 GB
- * and OOMs on Android (heap 256–512 MB on low/mid-tier devices). The streaming path keeps
- * one window worth of audio in memory (≈ 288 KB for a 3 s window at 48 kHz).
- *
- * [run] closes every model it receives (sequential: try/finally on models[0];
- * parallel: async finally blocks per model). TFLite implementations are safe to
- * double-close (null-guard on interpreter), so callers with their own finally-block
- * close do not need to change.
+ * [run] closes the model it receives. TFLite implementations are safe to double-close
+ * (null-guard on interpreter), so callers with their own finally-block close do not need to change.
  */
 class InferenceRunner(
-    private val models: List<BioacousticModel>,
+    private val model: BioacousticModel,
     private val hopSeconds: Float = 1f,
 ) {
-    init { require(models.isNotEmpty()) { "models must not be empty" } }
-
     private val _progress = MutableStateFlow(0f)
     val progress: StateFlow<Float> = _progress
 
@@ -47,29 +29,25 @@ class InferenceRunner(
         observedAtMillis: Long,
     ): List<WindowPrediction> {
         _progress.value = 0f
-        val model = models.first()
-        val targetRate = model.expectedSampleRateHz
-
-        val plan = WavWindowReader.open(wavFile).use { reader ->
-            buildPlan(reader, targetRate, model.windowMs)
-        }
-        Log.d(
-            "InferenceTiming",
-            "${model.modelId}: streaming plan — nativeRate=${plan.nativeRate} " +
-                "totalNative=${plan.totalNativeSamples} resampledLen=${plan.resampledLen} " +
-                "frames=${plan.frames} win=${plan.win} hop=${plan.hop} targetRate=$targetRate",
-        )
-
-        if (plan.frames == 0) {
-            models.forEach { runCatching { it.close() } }
-            _progress.value = 1f
-            return emptyList()
-        }
-
-        return if (models.size == 1) {
-            runSequential(wavFile, plan, targetRate, model, latitude, longitude, observedAtMillis)
-        } else {
-            runParallel(wavFile, plan, targetRate, latitude, longitude, observedAtMillis)
+        try {
+            return WavWindowReader.open(wavFile).use { reader ->
+                val plan = buildPlan(reader, model.expectedSampleRateHz, model.windowMs)
+                Log.d(
+                    "InferenceTiming",
+                    "${model.modelId}: streaming plan — nativeRate=${plan.nativeRate} " +
+                        "totalNative=${plan.totalNativeSamples} resampledLen=${plan.resampledLen} " +
+                        "frames=${plan.frames} win=${plan.win} hop=${plan.hop} " +
+                        "targetRate=${model.expectedSampleRateHz}",
+                )
+                if (plan.frames == 0) {
+                    _progress.value = 1f
+                    emptyList()
+                } else {
+                    processFrames(reader, plan, latitude, longitude, observedAtMillis)
+                }
+            }
+        } finally {
+            model.close()
         }
     }
 
@@ -110,59 +88,28 @@ class InferenceRunner(
         )
     }
 
-    private suspend fun runSequential(
-        wavFile: File,
+    private suspend fun processFrames(
+        reader: WavWindowReader,
         plan: SlicePlan,
-        targetRate: Int,
-        model: BioacousticModel,
         latitude: Double?,
         longitude: Double?,
         observedAtMillis: Long,
     ): List<WindowPrediction> {
         val out = ArrayList<WindowPrediction>(plan.frames * EXPECTED_PREDICTIONS_PER_FRAME)
+        val targetRate = model.expectedSampleRateHz
+        val ratio = if (plan.nativeRate == targetRate) 1.0 else plan.nativeRate.toDouble() / targetRate.toDouble()
         val loopStart = System.currentTimeMillis()
-        try {
-            WavWindowReader.open(wavFile).use { reader ->
-                processSequentialFrames(reader, plan, targetRate, model, latitude, longitude, observedAtMillis, out, loopStart)
-            }
-        } finally {
-            model.close()
-        }
-        Log.d(
-            "InferenceTiming",
-            "${model.modelId}: loop done — ${plan.frames} windows in " +
-                "${System.currentTimeMillis() - loopStart}ms",
-        )
-        return out
-    }
-
-    @Suppress("LongParameterList")
-    private suspend fun processSequentialFrames(
-        reader: WavWindowReader,
-        plan: SlicePlan,
-        targetRate: Int,
-        model: BioacousticModel,
-        latitude: Double?,
-        longitude: Double?,
-        observedAtMillis: Long,
-        out: ArrayList<WindowPrediction>,
-        loopStart: Long,
-    ) {
-        val ratio = ratioFor(plan, targetRate)
         var batchStart = loopStart
         for (f in 0 until plan.frames) {
             val s = f * plan.hop
-            val window = readResampledWindow(reader, ratio, s, plan.win)
-            val startMs = (s.toLong() * MS_PER_SECOND_LONG) / targetRate
-            val endMs = ((s + plan.win).toLong() * MS_PER_SECOND_LONG) / targetRate
-            val predictions = model.predict(
-                pcmFloat32 = window,
+            out += model.predict(
+                pcmFloat32 = StreamingResampler.readResampledWindow(reader, ratio, s, plan.win),
                 sampleRateHz = targetRate,
                 latitude = latitude,
                 longitude = longitude,
                 observedAtMillis = observedAtMillis,
-                windowStartMs = startMs,
-                windowEndMs = endMs,
+                windowStartMs = (s.toLong() * MS_PER_SECOND_LONG) / targetRate,
+                windowEndMs = ((s + plan.win).toLong() * MS_PER_SECOND_LONG) / targetRate,
             )
             _progress.value = (f + 1).toFloat() / plan.frames
             if (f == 0 || (f + 1) % BATCH_LOG_INTERVAL == 0 || f == plan.frames - 1) {
@@ -174,115 +121,9 @@ class InferenceRunner(
                 )
                 batchStart = now
             }
-            out += predictions
         }
+        return out
     }
-
-    private fun ratioFor(plan: SlicePlan, targetRate: Int): Double =
-        if (plan.nativeRate == targetRate) 1.0 else plan.nativeRate.toDouble() / targetRate.toDouble()
-
-    private suspend fun runParallel(
-        wavFile: File,
-        plan: SlicePlan,
-        targetRate: Int,
-        latitude: Double?,
-        longitude: Double?,
-        observedAtMillis: Long,
-    ): List<WindowPrediction> {
-        val counter = AtomicInteger(0)
-        val results = coroutineScope {
-            models.indices.map { i ->
-                val chunkStart = i * plan.frames / models.size
-                val chunkEnd = if (i == models.size - 1) {
-                    plan.frames
-                } else {
-                    (i + 1) * plan.frames / models.size
-                }
-                async {
-                    processParallelChunk(
-                        wavFile, plan, targetRate, modelIndex = i,
-                        chunkStart = chunkStart, chunkEnd = chunkEnd,
-                        latitude = latitude, longitude = longitude,
-                        observedAtMillis = observedAtMillis, counter = counter,
-                    )
-                }
-            }.awaitAll()
-        }
-        _progress.value = 1f
-        return results.flatten().sortedBy { it.startMs }
-    }
-
-    @Suppress("LongParameterList")
-    private suspend fun processParallelChunk(
-        wavFile: File,
-        plan: SlicePlan,
-        targetRate: Int,
-        modelIndex: Int,
-        chunkStart: Int,
-        chunkEnd: Int,
-        latitude: Double?,
-        longitude: Double?,
-        observedAtMillis: Long,
-        counter: AtomicInteger,
-    ): List<WindowPrediction> {
-        val chunkOut = ArrayList<WindowPrediction>()
-        val model = models[modelIndex]
-        try {
-            WavWindowReader.open(wavFile).use { reader ->
-                processParallelFrames(
-                    reader, plan, targetRate, model,
-                    chunkStart, chunkEnd,
-                    latitude, longitude, observedAtMillis,
-                    counter, chunkOut,
-                )
-            }
-        } finally {
-            model.close()
-        }
-        return chunkOut
-    }
-
-    @Suppress("LongParameterList")
-    private suspend fun processParallelFrames(
-        reader: WavWindowReader,
-        plan: SlicePlan,
-        targetRate: Int,
-        model: BioacousticModel,
-        chunkStart: Int,
-        chunkEnd: Int,
-        latitude: Double?,
-        longitude: Double?,
-        observedAtMillis: Long,
-        counter: AtomicInteger,
-        chunkOut: ArrayList<WindowPrediction>,
-    ) {
-        val ratio = ratioFor(plan, targetRate)
-        for (f in chunkStart until chunkEnd) {
-            val s = f * plan.hop
-            val window = readResampledWindow(reader, ratio, s, plan.win)
-            val startMs = (s.toLong() * MS_PER_SECOND_LONG) / targetRate
-            val endMs = ((s + plan.win).toLong() * MS_PER_SECOND_LONG) / targetRate
-            val predictions = model.predict(
-                pcmFloat32 = window,
-                sampleRateHz = targetRate,
-                latitude = latitude,
-                longitude = longitude,
-                observedAtMillis = observedAtMillis,
-                windowStartMs = startMs,
-                windowEndMs = endMs,
-            )
-            val newProgress = counter.incrementAndGet().toFloat() / plan.frames
-            _progress.update { maxOf(it, newProgress) }
-            chunkOut += predictions
-        }
-    }
-
-    private fun readResampledWindow(
-        reader: WavWindowReader,
-        ratio: Double,
-        resampledStart: Int,
-        win: Int,
-    ): FloatArray = StreamingResampler.readResampledWindow(reader, ratio, resampledStart, win)
 
     private data class SlicePlan(
         val nativeRate: Int,

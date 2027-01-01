@@ -18,15 +18,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Streaming live inference: buffers float audio blocks, slices into
- * [windowSamples]-long windows hopped by [hopSamples], optionally applies
- * HPF + [SpectralSubtractor] when [usePreprocessing] is true, then
- * [model] per window. Emits raw [WindowPrediction] with no
+ * [windowSamples]-long windows hopped by [hopSamples] and runs [model]
+ * per window on the audio as recorded. Emits raw [WindowPrediction] with no
  * confidence threshold filtering — downstream `DetectionAggregator` handles
  * thresholds.
- *
- * **Default is raw-first**: [usePreprocessing] defaults to `false` so the
- * model receives unprocessed (normalized-only) samples. Set to `true` for the
- * experimental benchmark path that applies high-pass + spectral subtraction.
  *
  * Backpressure: a [Channel] with capacity [queueCapacity] and DROP_OLDEST
  * overflow buffers windows for the worker. With this configuration `trySend`
@@ -50,15 +45,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 @Suppress("VariableNaming") // backing property pattern: _predictions / _backlog
 open class LiveInferenceEngine(
     private val model: BioacousticModel,
-    private val spectralSubtractor: SpectralSubtractor?,
     private val sampleRateHz: Int = AudioConstants.BIRDNET_SAMPLE_RATE_HZ,
     private val windowSamples: Int = sampleRateHz * 3,
     private val hopSamples: Int = sampleRateHz * 3 / 2,
-    /**
-     * When true, apply high-pass filter + spectral subtraction before
-     * passing audio to the model. Defaults to false (raw-first).
-     */
-    val usePreprocessing: Boolean = false,
     private val queueCapacity: Int = 8,
 ) {
     protected val _predictions = MutableSharedFlow<WindowPrediction>(extraBufferCapacity = 64)
@@ -201,13 +190,8 @@ open class LiveInferenceEngine(
     }
 
     private suspend fun runWindow(w: Window) {
-        var samples = w.samples
-        if (usePreprocessing) {
-            samples = highPassFilter(samples, sampleRateHz)
-            spectralSubtractor?.let { samples = it.process(samples) }
-        }
         val preds = model.predict(
-            pcmFloat32 = samples,
+            pcmFloat32 = w.samples,
             sampleRateHz = sampleRateHz,
             latitude = null,
             longitude = null,

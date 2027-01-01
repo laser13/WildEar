@@ -22,6 +22,8 @@ private class RecordingFakeModel(
     override val modelVersion = "0"
     val calls = mutableListOf<Pair<Long, Long>>()
     var lastSampleRate: Int = -1
+    var closed = false
+    var failOnPredict = false
 
     override suspend fun load(modelFile: File, labelsFile: File) = Unit
 
@@ -34,6 +36,7 @@ private class RecordingFakeModel(
         windowStartMs: Long,
         windowEndMs: Long,
     ): List<WindowPrediction> {
+        check(!failOnPredict) { "intentional failure" }
         lastSampleRate = sampleRateHz
         calls += windowStartMs to windowEndMs
         return listOf(
@@ -48,7 +51,7 @@ private class RecordingFakeModel(
     }
 
     override fun newInstance(): BioacousticModel = RecordingFakeModel(expectedSampleRateHz, windowMs)
-    override fun close() = Unit
+    override fun close() { closed = true }
 }
 
 /**
@@ -82,7 +85,7 @@ class InferenceRunnerTest {
     fun `slices 5s WAV into three 3s windows at 1s hop`() = runTest {
         val wav = writeSilentWav(durationSeconds = 5)
         val model = RecordingFakeModel()
-        val runner = InferenceRunner(listOf(model), hopSeconds = 1f)
+        val runner = InferenceRunner(model, hopSeconds = 1f)
 
         val out = runner.run(wav, latitude = null, longitude = null, observedAtMillis = 0L)
 
@@ -101,7 +104,7 @@ class InferenceRunnerTest {
     fun `WAV shorter than window yields no predictions but progress still 1`() = runTest {
         val wav = writeSilentWav(durationSeconds = 2) // shorter than 3 s window
         val model = RecordingFakeModel()
-        val runner = InferenceRunner(listOf(model))
+        val runner = InferenceRunner(model)
 
         val out = runner.run(wav, null, null, 0L)
 
@@ -114,7 +117,7 @@ class InferenceRunnerTest {
     fun `48k WAV is resampled to model's 32k expected rate before slicing`() = runTest {
         val wav = writeSilentWav(durationSeconds = 6, sampleRate = 48_000)
         val model = RecordingFakeModel(expectedSampleRateHz = 32_000, windowMs = 5_000L)
-        val runner = InferenceRunner(listOf(model), hopSeconds = 1f)
+        val runner = InferenceRunner(model, hopSeconds = 1f)
 
         val out = runner.run(wav, null, null, 0L)
 
@@ -127,6 +130,24 @@ class InferenceRunnerTest {
             0L to 5_000L,
             1_000L to 6_000L,
         ).inOrder()
+    }
+
+    @Test
+    fun `the model is closed after a run, a too short file and a failure`() = runTest {
+        val finished = RecordingFakeModel()
+        val tooShort = RecordingFakeModel()
+        val failing = RecordingFakeModel().apply { failOnPredict = true }
+
+        InferenceRunner(finished).run(writeSilentWav(durationSeconds = 4), null, null, 0L)
+        InferenceRunner(tooShort).run(writeSilentWav(durationSeconds = 1), null, null, 0L)
+        val failure = runCatching {
+            InferenceRunner(failing).run(writeSilentWav(durationSeconds = 3), null, null, 0L)
+        }
+
+        assertThat(failure.exceptionOrNull()).hasMessageThat().isEqualTo("intentional failure")
+        assertThat(finished.closed).isTrue()
+        assertThat(tooShort.closed).isTrue()
+        assertThat(failing.closed).isTrue()
     }
 }
 

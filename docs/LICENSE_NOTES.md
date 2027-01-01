@@ -24,7 +24,6 @@ Notable licenses below.
 | Kotlin / Kotlinx Coroutines | 2.0.20 / 1.9.x | Apache 2.0 |
 | OkHttp | 4.12.0 | Apache 2.0 |
 | TensorFlow Lite (Android) + Support | 2.16.1 / 0.4.4 | Apache 2.0 |
-| JTransforms | 3.1 | MPL 2.0 / LGPL 2.1+ / GPL 2.0+ (multi-license) |
 | Google Play Services Location | per `libs.versions.toml` | Google Play Services SDK Terms |
 | JUnit / Truth / Turbine / Robolectric / Mockk / MockWebServer | various | Apache 2.0 / MIT / EPL |
 
