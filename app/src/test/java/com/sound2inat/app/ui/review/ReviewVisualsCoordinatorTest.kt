@@ -19,6 +19,7 @@ class ReviewVisualsCoordinatorTest {
     fun `identical key shares the same in-flight build`() = runTest {
         val coordinator = ReviewVisualsCoordinator(backgroundScope)
         val gate = CompletableDeferred<Unit>()
+        val buildEntered = CompletableDeferred<Unit>()
         val buildCalls = AtomicInteger(0)
         val expected = Visuals(
             spectrogramPreview = preview(),
@@ -28,6 +29,7 @@ class ReviewVisualsCoordinatorTest {
         val first = async {
             coordinator.getOrBuild("same-key") {
                 buildCalls.incrementAndGet()
+                buildEntered.complete(Unit)
                 gate.await()
                 expected
             }
@@ -39,6 +41,8 @@ class ReviewVisualsCoordinatorTest {
             }
         }
 
+        // The build runs on Dispatchers.Default, which runCurrent() doesn't wait for.
+        buildEntered.await()
         runCurrent()
         assertThat(buildCalls.get()).isEqualTo(1)
 
