@@ -22,6 +22,7 @@ import com.sound2inat.app.ui.theme.Sound2iNatTheme
 import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -41,6 +42,7 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
         // Idempotent and skips the live session, so re-running on Activity recreation is harmless.
         applicationScope.launch { recordingController.get().recoverInterrupted() }
+        applicationScope.launch(Dispatchers.IO) { deleteObsoleteFiles(filesDir) }
         val perms = AndroidPermissionsController(this)
         setContent {
             val themeMode by settings.themeMode.collectAsState(initial = ThemeMode.SYSTEM)
