@@ -1,12 +1,14 @@
 package com.sound2inat.inference
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -15,6 +17,12 @@ class LiveInferenceEngineTest {
     private val sampleRateHz = 48_000
     private val windowSamples = sampleRateHz * 3 // 144_000
     private val hopSamples = sampleRateHz * 3 / 2 // 72_000
+
+    /**
+     * Stops on the real clock: the worker runs on a real thread, while on the test's virtual clock
+     * the drain timeout in [LiveInferenceEngine.stop] passes at once and cancels it mid-window.
+     */
+    private suspend fun LiveInferenceEngine.drainAndStop() = withContext(Dispatchers.Default) { stop() }
 
     private fun fakeModel(label: String, confidence: Float) = object : BioacousticModel {
         override val modelId = "fake"
@@ -61,7 +69,7 @@ class LiveInferenceEngineTest {
         engine.start(backgroundScope)
         engine.feed(FloatArray(windowSamples) { 0.5f })
         runCurrent()
-        engine.stop()
+        engine.drainAndStop()
         runCurrent()
 
         assertThat(collected.size).isAtLeast(1)
@@ -87,7 +95,7 @@ class LiveInferenceEngineTest {
         engine.start(backgroundScope)
         engine.feed(FloatArray(windowSamples + hopSamples) { 0.1f })
         runCurrent()
-        engine.stop()
+        engine.drainAndStop()
         runCurrent()
 
         assertThat(collected).hasSize(2)
@@ -146,7 +154,7 @@ class LiveInferenceEngineTest {
         val collector = backgroundScope.launch { engine.predictions.collect { emitted += it } }
         engine.feed(FloatArray(windowSamples) { 0.1f })
         runCurrent()
-        engine.stop()
+        engine.drainAndStop()
         runCurrent()
 
         assertThat(emitted).isEmpty()
@@ -165,7 +173,7 @@ class LiveInferenceEngineTest {
             hopSamples = hopSamples,
         )
         engine.start(backgroundScope)
-        engine.stop() // no exception, no hang
+        engine.drainAndStop() // no exception, no hang
     }
 
     @Test
@@ -180,9 +188,9 @@ class LiveInferenceEngineTest {
             hopSamples = hopSamples,
         )
         engine.start(backgroundScope)
-        engine.stop()
-        engine.stop() // second call is a no-op, must not throw
-        engine.stop()
+        engine.drainAndStop()
+        engine.drainAndStop() // second call is a no-op, must not throw
+        engine.drainAndStop()
     }
 
     @Test
@@ -208,7 +216,7 @@ class LiveInferenceEngineTest {
             sent += n
         }
         runCurrent()
-        engine.stop()
+        engine.drainAndStop()
         runCurrent()
 
         assertThat(collected).hasSize(2)
@@ -295,7 +303,7 @@ class LiveInferenceEngineTest {
         engine.start(backgroundScope)
         engine.feed(FloatArray(windowSamples) { 0.1f })
         runCurrent()
-        engine.stop()
+        engine.drainAndStop()
         runCurrent()
 
         assertThat(spy.called).isFalse()
@@ -404,7 +412,7 @@ class LiveInferenceEngineTest {
         // Wait for at least one window to flow end-to-end through the queue
         // and the slow consumer (real-time, not virtual). 5 s is generous.
         val firstSeen = firstWindowProcessed.await(5_000L, java.util.concurrent.TimeUnit.MILLISECONDS)
-        engine.stop()
+        engine.drainAndStop()
 
         // Invariant under default BUFFERED+DROP_OLDEST: trySend never reports
         // failure for an open channel, so the safety-net counter is zero.
@@ -436,7 +444,7 @@ class LiveInferenceEngineTest {
         // Wait up to 5 s of real time for the Default-thread worker to invoke the subtractor,
         // bypassing the virtual-clock drain-timeout issue in stop().
         val called = latchSub.awaitCalledOrTimeout(5_000L)
-        engine.stop()
+        engine.drainAndStop()
 
         assertThat(called).isTrue()
     }
