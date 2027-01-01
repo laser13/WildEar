@@ -5,7 +5,6 @@ import com.sound2inat.modelmanager.ModelManager
 import com.sound2inat.modelmanager.YamNetV1
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.io.File
 
 /**
  * YAMNet-based biological gate. Resamples each window to 16 kHz, splits into
@@ -69,24 +68,10 @@ class YamNetTfliteGate(
         if (interpreter != null) return@withLock
         val state = modelManager.stateFor(YamNetV1.descriptor) as? ModelInstallState.Ready
             ?: return@withLock
-        val classMap = parseClassMap(state.labelsFile)
+        val classMap = state.labelsFile.useLines(block = ::parseClassMap)
         bioIndices = BIOLOGICAL_DISPLAY_NAMES.mapNotNull { classMap[it] }.toSet()
         noiseIndices = NOISE_DISPLAY_NAMES.mapNotNull { classMap[it] }.toSet()
         interpreter = factory.create(state.modelFile, threads = 1)
-    }
-
-    private fun parseClassMap(file: File): Map<String, Int> {
-        val result = mutableMapOf<String, Int>()
-        file.bufferedReader().useLines { lines ->
-            for (line in lines.drop(1)) { // skip header: index,mid,display_name
-                val parts = line.split(",", limit = 3)
-                if (parts.size == 3) {
-                    val idx = parts[0].trim().toIntOrNull() ?: continue
-                    result[parts[2].trim()] = idx
-                }
-            }
-        }
-        return result
     }
 
     private fun resampleTo16k(input: FloatArray, fromRate: Int): FloatArray {
@@ -115,25 +100,34 @@ class YamNetTfliteGate(
         private const val CLASS_COUNT = 521
         private const val BIO_THRESHOLD = 0.15f
 
-        // Display names from yamnet_class_map.csv — verify against downloaded CSV if gate misfires.
-        private val BIOLOGICAL_DISPLAY_NAMES = setOf(
+        // Display names exactly as in yamnet_class_map.csv: an unknown name is silently ignored.
+        internal val BIOLOGICAL_DISPLAY_NAMES = setOf(
             "Animal", "Wild animals", "Silence",
             "Bird", "Bird vocalization, bird call, bird song", "Chirp, tweet",
-            "Squawk", "Pigeon, dove", "Cooing", "Crow", "Caw",
+            "Squawk", "Pigeon, dove", "Coo", "Crow", "Caw",
             "Bird flight, flapping wings",
             "Owl", "Hoot",
             "Frog", "Croak",
             "Insect", "Cricket", "Bee, wasp, etc.",
             "Rodents, rats, mice", "Squeak",
-            "Canidae, wild dogs, wolves", "Howl", "Bow-wow", "Bay",
+            "Canidae, dogs, wolves", "Howl", "Bow-wow",
             "Roar", "Caterwaul",
-            "Bovine, mooing", "Whale vocalization",
+            "Cattle, bovinae", "Moo", "Whale vocalization",
         )
 
-        private val NOISE_DISPLAY_NAMES = setOf(
+        // No "Mechanical fan": steady road hum reads as one while birds are still audible over it.
+        internal val NOISE_DISPLAY_NAMES = setOf(
             "Speech", "Engine", "Motor vehicle (road)", "Car", "Motorcycle", "Truck",
             "Rail transport", "Boat, Water vehicle", "Aircraft",
-            "Mechanical fan, air conditioning fan", "Wind", "Rain", "Thunder", "Music",
+            "Wind", "Rain", "Thunder", "Music",
         )
+
+        /** Names with a comma are quoted in the file. */
+        internal fun parseClassMap(lines: Sequence<String>): Map<String, Int> =
+            lines.drop(1).mapNotNull { line -> // skip header: index,mid,display_name
+                val parts = line.split(",", limit = 3)
+                val index = parts[0].trim().toIntOrNull()
+                if (parts.size == 3 && index != null) parts[2].trim().removeSurrounding("\"") to index else null
+            }.toMap()
     }
 }

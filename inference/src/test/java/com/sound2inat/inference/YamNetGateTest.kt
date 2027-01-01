@@ -25,9 +25,11 @@ class YamNetGateTest {
         for (i in 102..520) appendLine("$i,/m/x$i,Dummy$i")
     }
 
-    private fun buildGate(probs: FloatArray): YamNetTfliteGate {
+    private val realClassMap = checkNotNull(javaClass.getResource("/yamnet_class_map.csv")).readText()
+
+    private fun buildGate(probs: FloatArray, labels: String = labels521): YamNetTfliteGate {
         val modelFile = tmp.newFile("yamnet.tflite").apply { writeBytes(byteArrayOf(0)) }
-        val labelsFile = tmp.newFile("yamnet.labels.csv").apply { writeText(labels521) }
+        val labelsFile = tmp.newFile("yamnet.labels.csv").apply { writeText(labels) }
         val fakeFactory = object : InterpreterFactory {
             override fun create(
                 m: File,
@@ -99,6 +101,26 @@ class YamNetGateTest {
         val result = buildGate(probs).classify(FloatArray(16_000), 16_000)
         assertThat(result).isNotNull()
         assertThat(result!!.backgroundScore).isWithin(1e-5f).of(0.60f)
+    }
+
+    // --- class names, checked against the model's own class list ---
+
+    @Test
+    fun `a bird class with a comma in its name counts as biological`() = runTest {
+        val probs = FloatArray(521)
+        probs[SPEECH] = 0.60f
+        probs[CHIRP_TWEET] = 0.50f
+        val result = buildGate(probs, realClassMap).classify(FloatArray(16_000), 16_000)
+        assertThat(result!!.biologicalScore).isWithin(1e-5f).of(0.50f)
+        assertThat(result.recommendation).isEqualTo(GateRecommendation.PASS)
+    }
+
+    @Test
+    fun `every class the gate looks for exists in the model`() {
+        val known = YamNetTfliteGate.parseClassMap(realClassMap.lineSequence()).keys
+        assertThat(known).hasSize(521)
+        assertThat(known).containsAtLeastElementsIn(YamNetTfliteGate.BIOLOGICAL_DISPLAY_NAMES)
+        assertThat(known).containsAtLeastElementsIn(YamNetTfliteGate.NOISE_DISPLAY_NAMES)
     }
 
     // --- fail-open tests ---
@@ -286,5 +308,10 @@ class YamNetGateTest {
             out.write(ByteArray(dataBytes)) // silent PCM samples
         }
         return file
+    }
+
+    private companion object {
+        const val SPEECH = 0
+        const val CHIRP_TWEET = 108
     }
 }
