@@ -161,7 +161,6 @@ private fun ReviewPage(
     val state by vm.state.collectAsStateWithLifecycle()
     val displayPlane by vm.spectrogramDisplayPlane.collectAsStateWithLifecycle()
     val spectrogramConfig by vm.spectrogramConfig.collectAsStateWithLifecycle()
-    val waveformPeaks by vm.waveformPeaks.collectAsStateWithLifecycle()
     val highlight by vm.highlight.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
@@ -323,8 +322,7 @@ private fun ReviewPage(
                 }
                 item {
                     val clipPreview = remember(state) { state.clipPreview() }
-                    WaveformAndSpectrogram(
-                        peaks = waveformPeaks,
+                    ReviewSpectrogram(
                         displayPlane = displayPlane,
                         spectrogramConfig = spectrogramConfig,
                         durationMs = state.durationMs,
@@ -961,7 +959,7 @@ private fun PlayerControls(
     }
     // Slider removed — the spectrogram already shows position via the red
     // cursor line, and tap-to-seek on the spectrogram itself replaces the
-    // drag-to-seek functionality. See WaveformAndSpectrogram.
+    // drag-to-seek functionality. See ReviewSpectrogram.
 }
 
 @Suppress("FunctionNaming")

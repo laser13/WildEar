@@ -457,18 +457,17 @@ class ReviewViewModelTest {
         }
 
     @Test
-    fun `ensureVisuals populates spectrogramPreview and waveformPeaks`() =
+    fun `ensureVisuals populates spectrogramPreview`() =
         runTest(UnconfinedTestDispatcher()) {
             val draftId = "d7"
             val draftDao = FakeDraftDao().apply {
                 insert(draftFor(draftId, status = DraftStatus.PENDING_REVIEW))
             }
             val expectedPreview = preview()
-            val expectedPeaks = floatArrayOf(-0.5f, 0.5f, -0.25f, 0.25f)
             var calls = 0
             val provider = VisualsProvider { _, _, _, _ ->
                 calls++
-                Visuals(spectrogramPreview = expectedPreview, waveformPeaks = expectedPeaks)
+                Visuals(spectrogramPreview = expectedPreview)
             }
             val repo = repo(draftDao, FakeDetectionDao())
             val queue = makeQueue(draftRepo = repo)
@@ -483,7 +482,6 @@ class ReviewViewModelTest {
             )
             vm.ensureVisuals(tmp.root)
             assertThat(vm.spectrogramPreview.value).isEqualTo(expectedPreview)
-            assertThat(vm.waveformPeaks.value).isEqualTo(expectedPeaks)
             // Subsequent calls do NOT re-invoke the provider.
             vm.ensureVisuals(tmp.root)
             assertThat(calls).isEqualTo(1)
@@ -501,7 +499,7 @@ class ReviewViewModelTest {
             val visualsCalls = AtomicInteger(0)
             val provider = VisualsProvider { _, _, _, _ ->
                 visualsCalls.incrementAndGet()
-                Visuals(spectrogramPreview = preview(), waveformPeaks = floatArrayOf(-1f, 1f))
+                Visuals(spectrogramPreview = preview())
             }
             val repo = repo(draftDao, FakeDetectionDao())
             val queue = makeQueue(draftRepo = repo)
@@ -553,7 +551,7 @@ class ReviewViewModelTest {
                 player = FakeAudioPlayer(),
                 visuals = VisualsProvider { _, _, _, _ ->
                     gate.await()
-                    Visuals(spectrogramPreview = preview(), waveformPeaks = floatArrayOf(-1f, 1f))
+                    Visuals(spectrogramPreview = preview())
                 },
                 queue = queue,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
@@ -591,7 +589,7 @@ class ReviewViewModelTest {
                 visuals = VisualsProvider { _, _, _, _ ->
                     calls++
                     gate.await()
-                    Visuals(spectrogramPreview = preview(calls), waveformPeaks = floatArrayOf(-1f, 1f))
+                    Visuals(spectrogramPreview = preview(calls))
                 },
                 queue = queue,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
@@ -632,7 +630,6 @@ class ReviewViewModelTest {
                     visualsCalls++
                     Visuals(
                         spectrogramPreview = preview(),
-                        waveformPeaks = floatArrayOf(-1f, 1f),
                     )
                 },
                 queue = queue,
@@ -669,7 +666,6 @@ class ReviewViewModelTest {
                     visualsCalls++
                     Visuals(
                         spectrogramPreview = preview(),
-                        waveformPeaks = floatArrayOf(-1f, 1f),
                     )
                 },
                 queue = queue,
@@ -709,7 +705,6 @@ class ReviewViewModelTest {
             )
 
             assertThat(magenta.spectrogramPreview).isNotEqualTo(viridis.spectrogramPreview)
-            assertThat(magenta.waveformPeaks).isNotEmpty()
         }
 
     /**
@@ -760,7 +755,6 @@ class ReviewViewModelTest {
                             values = arrayOf(floatArrayOf(0.5f)),
                         ),
                         spectrogramPreview = preview(),
-                        waveformPeaks = floatArrayOf(-1f, 1f),
                     )
                 },
                 submission = submission,

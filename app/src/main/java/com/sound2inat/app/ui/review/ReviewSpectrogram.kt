@@ -47,16 +47,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 
-/**
- * Cached mel-spectrogram view with the play cursor. The waveform strip was removed — at typical
- * Compose dp sizes individual peaks were unreadable and the strip just
- * stole vertical space from the spectrogram.
- */
-
+/** Spectrogram with the play cursor and the clips selected for upload. */
 @Suppress("FunctionNaming")
 @Composable
-internal fun WaveformAndSpectrogram(
-    @Suppress("UNUSED_PARAMETER") peaks: FloatArray?,
+internal fun ReviewSpectrogram(
     displayPlane: SpectrogramDisplayPlane?,
     spectrogramConfig: ReviewSpectrogramConfig,
     durationMs: Long,

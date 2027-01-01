@@ -199,9 +199,6 @@ class ReviewViewModel(
     /** Cached so [setDisplayRange] can trigger a re-render without re-reading context. */
     private var cachedFilesDir: File? = null
 
-    private val _waveformPeaks = MutableStateFlow<FloatArray?>(null)
-    val waveformPeaks: StateFlow<FloatArray?> = _waveformPeaks.asStateFlow()
-
     /**
      * Currently flashing/selected detection id, or `null` when no row is
      * highlighted. Auto-clears [HighlightDurationMs] ms after being set.
@@ -876,14 +873,13 @@ class ReviewViewModel(
     }
 
     /**
-     * Lazily builds (or loads cached) waveform peaks and spectrogram PNG for
-     * the current draft. Safe to call repeatedly — only the first call kicks
+     * Lazily builds the spectrogram for the current draft. Safe to call repeatedly — only the first call kicks
      * off the work; subsequent calls are no-ops while the work is in flight
      * or after it completes successfully.
      *
      * The screen calls this from a `LaunchedEffect(state.audioPath)` once the
      * audio path is known. Failures are silent (the on-screen visuals simply
-     * do not appear) — a missing PNG is not a UX-blocking error.
+     * do not appear) — a missing spectrogram is not a UX-blocking error.
      */
     @Suppress("TooGenericExceptionCaught")
     fun ensureVisuals(filesDir: File) {
@@ -927,7 +923,6 @@ class ReviewViewModel(
                 )
                 _spectrogramPreview.value = v.spectrogramPreview
                 _displayPlane.value = v.displayPlane
-                _waveformPeaks.value = v.waveformPeaks
             } catch (t: Throwable) {
                 if (t is CancellationException) throw t
                 // Reset so a later retry (e.g. process restart, screen re-entry)
@@ -1028,7 +1023,6 @@ class ReviewViewModel(
             visualsStarted = false
             _displayPlane.value = null
             _spectrogramPreview.value = null
-            _waveformPeaks.value = null
             restartVisuals(filesDir)
         }
     }

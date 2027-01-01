@@ -23,7 +23,6 @@ class ReviewVisualsCoordinatorTest {
         val buildCalls = AtomicInteger(0)
         val expected = Visuals(
             spectrogramPreview = preview(),
-            waveformPeaks = floatArrayOf(-1f, 1f),
         )
 
         val first = async {
@@ -71,7 +70,6 @@ class ReviewVisualsCoordinatorTest {
                 allowFirstToFinish.await()
                 Visuals(
                     spectrogramPreview = preview(0xFF112233.toInt()),
-                    waveformPeaks = floatArrayOf(-1f, 1f),
                 )
             }
         }
@@ -83,7 +81,6 @@ class ReviewVisualsCoordinatorTest {
                 secondEntered.complete(Unit)
                 Visuals(
                     spectrogramPreview = preview(0xFF445566.toInt()),
-                    waveformPeaks = floatArrayOf(-0.5f, 0.5f),
                 )
             }
         }
