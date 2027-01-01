@@ -10,25 +10,14 @@ class ReviewProcessingProfileTest {
     fun `default review processing profile follows live recording defaults`() {
         val profile = ReviewProcessingProfile.Default
 
-        assertThat(profile.isDefault).isTrue()
         assertThat(profile.spectrogramConfig).isEqualTo(ReviewSpectrogramConfig.BirdDefault)
         // Null means "follow live defaults" — the resolved value lives behind the
         // effective* accessors.
         assertThat(profile.spectrogramConfig.palette).isNull()
         assertThat(profile.spectrogramConfig.gainDb).isNull()
         assertThat(profile.spectrogramConfig.effectivePalette).isEqualTo(SpectrogramPalette.INK)
-        assertThat(profile.spectrogramConfig.effectiveGainDb).isEqualTo(0f)
         assertThat(profile.spectrogramConfig.effectiveRangeSpec.fMinHz).isEqualTo(0)
         assertThat(profile.spectrogramConfig.effectiveRangeSpec.fMaxHz).isEqualTo(11_025)
-    }
-
-    @Test
-    fun `reset returns the default profile`() {
-        val custom = ReviewProcessingProfile(
-            spectrogramConfig = ReviewSpectrogramConfig.BirdDefault.copy(gainDb = 10f),
-        )
-
-        assertThat(custom.reset()).isEqualTo(ReviewProcessingProfile.Default)
     }
 
     @Test

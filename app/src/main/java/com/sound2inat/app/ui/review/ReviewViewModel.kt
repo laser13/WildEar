@@ -25,14 +25,9 @@ import com.sound2inat.inat.RegionFilter
 import com.sound2inat.inat.RegionalStatusRepository
 import com.sound2inat.inference.AggregatedDetection
 import com.sound2inat.inference.FragmentRanges
-import com.sound2inat.inference.InferenceJob
-import com.sound2inat.inference.InferenceOutcome
 import com.sound2inat.inference.InferenceUseCase
-import com.sound2inat.inference.PerchAnalysisJob
-import com.sound2inat.inference.PerchAnalysisOutcome
 import com.sound2inat.inference.RegionalStatus
 import com.sound2inat.inference.SourceStats
-import com.sound2inat.inference.WindowPrediction
 import com.sound2inat.modelmanager.ModelInstallState
 import com.sound2inat.modelmanager.ModelManager
 import com.sound2inat.storage.DraftPhotoDao
@@ -84,7 +79,6 @@ class ReviewViewModel(
     private val draftId: String,
     private val repo: DraftRepository,
     private val player: AudioPlayer,
-    private val inference: InferenceJob,
     private val visuals: VisualsProvider = NoopVisualsProvider,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val submission: InatSubmissionJob = InatSubmissionJob { _, _, _, _, _, _ ->
@@ -111,9 +105,6 @@ class ReviewViewModel(
         { _, _ -> },
     /** Returns the iNaturalist default photo medium_url for a scientific name, or null. */
     private val photoFetcher: suspend (String) -> String? = { null },
-    private val perchAnalysis: PerchAnalysisJob = PerchAnalysisJob { _, _, _, _, _ ->
-        PerchAnalysisOutcome.NotInstalled
-    },
     /**
      * Returns true if the Perch model is installed (Ready) right now. Queried
      * once on init and after every successful Perch run; the UI gates the
@@ -212,13 +203,6 @@ class ReviewViewModel(
     val waveformPeaks: StateFlow<FloatArray?> = _waveformPeaks.asStateFlow()
 
     /**
-     * Raw per-window predictions surfaced from the latest inference run, kept in
-     * memory only for the lifetime of the screen — see [InferenceOutcome.Success.windows].
-     */
-    private val _windowPreds = MutableStateFlow<List<WindowPrediction>>(emptyList())
-    val windowPreds: StateFlow<List<WindowPrediction>> = _windowPreds.asStateFlow()
-
-    /**
      * Currently flashing/selected detection id, or `null` when no row is
      * highlighted. Auto-clears [HighlightDurationMs] ms after being set.
      */
@@ -260,9 +244,6 @@ class ReviewViewModel(
 
     /** Last result of [perchInstalledProbe]; folded into [ReviewUiState.canAnalyzeWithPerch]. */
     private var perchInstalled: Boolean = false
-
-    private var denoisedPath: String? = null
-    private var denoiseJob: Job? = null
 
     private val exportUseCase = ReviewExportUseCase(exportClipsDir = exportClipsDir, draftId = draftId)
 
@@ -560,22 +541,6 @@ class ReviewViewModel(
         }
     }
 
-    fun collapseObservationDetail(detectionId: Long) {
-        _state.update { s ->
-            s.copy(
-                species = s.species.map { row ->
-                    if (row.detectionId == detectionId) {
-                        row.copy(
-                            observationDetailState = ObservationDetailLoadState.NotLoaded,
-                        )
-                    } else {
-                        row
-                    }
-                }
-            )
-        }
-    }
-
     /** Toggles whether the habitat photo strip is included for the given species row. */
     fun toggleHabitatPhoto(detectionId: Long) {
         _state.update { cur ->
@@ -855,11 +820,6 @@ class ReviewViewModel(
         }
     }
 
-    fun resetInatSubmission() {
-        submissionCoordinator.clearLoginGuard()
-        _state.update { it.copy(inatSubmission = InatSubmissionState.Idle) }
-    }
-
     /**
      * Called by the Review screen after the [com.sound2inat.inat.INatWebLoginActivity]
      * launcher returns. A non-null [token] means the user successfully logged
@@ -1132,20 +1092,6 @@ class ReviewViewModel(
     }
 
     /**
-     * Maps a tapped [WindowPrediction] to its species row (by scientific name),
-     * seeks the player to the window start, and flashes the row's overlays.
-     * No-ops if the prediction does not correspond to a persisted detection
-     * (which can happen briefly between inference completion and Room write).
-     */
-    fun onWindowTapped(prediction: WindowPrediction) {
-        val row = _state.value.species.firstOrNull {
-            it.taxonScientificName == prediction.taxonScientificName
-        } ?: return
-        seekTo(prediction.startMs)
-        highlight(row.detectionId)
-    }
-
-    /**
      * Release the underlying [AudioPlayer] and cancel all VM-owned coroutines.
      * Must be called by whichever scope owns the VM — Hilt's
      * [ViewModel.onCleared] does NOT cascade to this delegate (the factory
@@ -1388,7 +1334,6 @@ class ReviewViewModelFactory @Inject constructor(
         draftId = draftId,
         repo = repo,
         player = MediaPlayerAudioPlayer(),
-        inference = inferenceUseCase.inference,
         visuals = ProductionVisualsProvider(),
         submission = InatSubmissionJob { token, id, photoFiles, includeByTaxon, sourceAudioOverride, onProgress ->
             // Pulling the freshest draft + detections so the submitter sees the
@@ -1439,7 +1384,6 @@ class ReviewViewModelFactory @Inject constructor(
             inatObservationsDao.deleteById(rowId)
         },
         photoFetcher = { name -> inatClient.fetchTaxonPhotoUrl(name) },
-        perchAnalysis = inferenceUseCase.perchAnalysis,
         perchInstalledProbe = {
             modelManager.stateFor(com.sound2inat.modelmanager.PerchV2.descriptor) is
             ModelInstallState.Ready

@@ -22,7 +22,6 @@ import com.sound2inat.inference.PerchAnalysisOutcome
 import com.sound2inat.inference.RegionalStatus
 import com.sound2inat.inference.SourceStat
 import com.sound2inat.inference.SourceStats
-import com.sound2inat.inference.WindowPrediction
 import com.sound2inat.storage.DetectionDao
 import com.sound2inat.storage.DetectionEntity
 import com.sound2inat.storage.DraftDao
@@ -90,7 +89,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = inference,
                 queue = queue,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 externalScope = backgroundScope,
@@ -140,7 +138,6 @@ class ReviewViewModelTest {
             draftId = draftId,
             repo = repo,
             player = FakeAudioPlayer(),
-            inference = inference,
             queue = queue,
             ioDispatcher = UnconfinedTestDispatcher(testScheduler),
             externalScope = backgroundScope,
@@ -181,7 +178,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 queue = queue,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 externalScope = backgroundScope,
@@ -221,7 +217,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 queue = makeQueue(draftRepo = repo),
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 externalScope = backgroundScope,
@@ -249,7 +244,6 @@ class ReviewViewModelTest {
             draftId = draftId,
             repo = repo,
             player = FakeAudioPlayer(),
-            inference = noopInference(),
             queue = queue,
             ioDispatcher = UnconfinedTestDispatcher(testScheduler),
             externalScope = backgroundScope,
@@ -274,7 +268,6 @@ class ReviewViewModelTest {
             draftId = draftId,
             repo = repo,
             player = FakeAudioPlayer(),
-            inference = noopInference(),
             queue = queue,
             ioDispatcher = UnconfinedTestDispatcher(testScheduler),
             externalScope = backgroundScope,
@@ -298,7 +291,6 @@ class ReviewViewModelTest {
             draftId = draftId,
             repo = repo,
             player = player,
-            inference = noopInference(),
             queue = queue,
             ioDispatcher = UnconfinedTestDispatcher(testScheduler),
             externalScope = backgroundScope,
@@ -339,7 +331,6 @@ class ReviewViewModelTest {
             draftId = "dclip",
             repo = repo,
             player = player,
-            inference = noopInference(),
             queue = makeQueue(draftRepo = repo),
             ioDispatcher = UnconfinedTestDispatcher(testScheduler),
             externalScope = backgroundScope,
@@ -354,7 +345,6 @@ class ReviewViewModelTest {
             draftId = "dlay",
             repo = repo,
             player = FakeAudioPlayer(),
-            inference = noopInference(),
             queue = makeQueue(draftRepo = repo),
             ioDispatcher = UnconfinedTestDispatcher(testScheduler),
             externalScope = backgroundScope,
@@ -486,7 +476,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 visuals = provider,
                 queue = queue,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
@@ -520,7 +509,6 @@ class ReviewViewModelTest {
                 draftId = activeDraftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 visuals = provider,
                 queue = queue,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
@@ -530,7 +518,6 @@ class ReviewViewModelTest {
                 draftId = inactiveDraftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 visuals = provider,
                 queue = queue,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
@@ -564,7 +551,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 visuals = VisualsProvider { _, _, _, _ ->
                     gate.await()
                     Visuals(spectrogramPreview = preview(), waveformPeaks = floatArrayOf(-1f, 1f))
@@ -602,7 +588,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 visuals = VisualsProvider { _, _, _, _ ->
                     calls++
                     gate.await()
@@ -643,7 +628,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 visuals = VisualsProvider { _, _, _, _ ->
                     visualsCalls++
                     Visuals(
@@ -681,7 +665,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 visuals = VisualsProvider { _, _, _, _ ->
                     visualsCalls++
                     Visuals(
@@ -769,7 +752,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 visuals = VisualsProvider { _, _, _, _ ->
                     Visuals(
                         displayPlane = SpectrogramDisplayPlane(
@@ -863,7 +845,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 submission = submission,
                 tokenProvider = { "jwt" },
                 inatObservationsFlow = obsFlow,
@@ -938,7 +919,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 submission = submission,
                 tokenProvider = { "jwt" },
                 inatObservationsFlow = obsFlow,
@@ -973,7 +953,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = inference,
                 queue = queue,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 externalScope = backgroundScope,
@@ -1001,7 +980,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = failingJob,
                 queue = queue,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 externalScope = backgroundScope,
@@ -1010,59 +988,6 @@ class ReviewViewModelTest {
             assertThat(vm.state.value.inferenceError).isEqualTo("Model not installed")
             assertThat(vm.state.value.inferenceProgress).isNull()
             assertThat(vm.state.value.status).isEqualTo(DraftStatus.PENDING_INFERENCE)
-        }
-
-    @Test
-    fun `onWindowTapped seeks player and highlights matching species`() =
-        runTest(UnconfinedTestDispatcher()) {
-            val draftId = "d8"
-            val draftDao = FakeDraftDao().apply {
-                insert(draftFor(draftId, status = DraftStatus.PENDING_REVIEW))
-            }
-            val detectionDao = FakeDetectionDao().apply {
-                insertAll(
-                    listOf(
-                        DetectionEntity(
-                            id = 88L,
-                            draftId = draftId,
-                            taxonScientificName = "Turdus merula",
-                            taxonCommonName = "Common Blackbird",
-                            maxConfidence = 0.81f,
-                            detectedWindows = 1,
-                            firstSeenMs = 0L,
-                            lastSeenMs = 3_000L,
-                            isSelectedByUser = false,
-                        ),
-                    ),
-                )
-            }
-            val window = WindowPrediction(
-                startMs = 1_500L,
-                endMs = 4_500L,
-                taxonScientificName = "Turdus merula",
-                taxonCommonName = "Common Blackbird",
-                confidence = 0.81f,
-            )
-            val player = FakeAudioPlayer()
-            val repo = repo(draftDao, detectionDao)
-            val queue = makeQueue(draftRepo = repo)
-            val vm = ReviewViewModel(
-                draftId = draftId,
-                repo = repo,
-                player = player,
-                inference = noopInference(),
-                queue = queue,
-                ioDispatcher = UnconfinedTestDispatcher(testScheduler),
-                externalScope = backgroundScope,
-            )
-            // Species are loaded from DB.
-            val rowId = vm.state.value.species.first().detectionId
-            assertThat(rowId).isEqualTo(88L)
-
-            vm.onWindowTapped(window)
-
-            assertThat(player.seekToMs).isEqualTo(1_500L)
-            assertThat(vm.highlight.value).isEqualTo(rowId)
         }
 
     @Test
@@ -1094,7 +1019,6 @@ class ReviewViewModelTest {
             draftId = draftId,
             repo = repo,
             player = FakeAudioPlayer(),
-            inference = noopInference(),
             queue = queue,
             ioDispatcher = UnconfinedTestDispatcher(testScheduler),
             externalScope = backgroundScope,
@@ -1124,7 +1048,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 queue = queue,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 externalScope = backgroundScope,
@@ -1174,7 +1097,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 queue = queue,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 perchInstalledProbe = { true },
@@ -1218,7 +1140,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 queue = queue,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 perchInstalledProbe = { true },
@@ -1272,7 +1193,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 queue = queue,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 perchInstalledProbe = { true },
@@ -1333,7 +1253,6 @@ class ReviewViewModelTest {
             draftId = draftId,
             repo = repo,
             player = FakeAudioPlayer(),
-            inference = noopInference(),
             queue = queue,
             ioDispatcher = UnconfinedTestDispatcher(testScheduler),
             minWindowsProvider = { 2 },
@@ -1374,7 +1293,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 queue = makeQueue(draftRepo = repo),
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 regionFilter = RegionFilter(lookup),
@@ -1436,7 +1354,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 queue = queue,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 regionFilter = filter,
@@ -1476,7 +1393,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = inference,
                 queue = queue,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 externalScope = backgroundScope,
@@ -1504,7 +1420,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 queue = queue,
                 perchInstalledProbe = { true },
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
@@ -1541,7 +1456,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 queue = queue,
                 perchInstalledProbe = { true },
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
@@ -1566,7 +1480,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 queue = makeQueue(draftRepo = repo),
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 externalScope = backgroundScope,
@@ -1594,7 +1507,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 queue = makeQueue(draftRepo = repo),
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 externalScope = backgroundScope,
@@ -1624,7 +1536,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 queue = makeQueue(draftRepo = repo),
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 externalScope = backgroundScope,
@@ -1660,7 +1571,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 queue = makeQueue(draftRepo = repo),
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 externalScope = backgroundScope,
@@ -1688,7 +1598,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 queue = makeQueue(draftRepo = repo),
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 externalScope = backgroundScope,
@@ -1716,7 +1625,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 queue = makeQueue(draftRepo = repo),
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 externalScope = backgroundScope,
@@ -1748,7 +1656,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 queue = makeQueue(draftRepo = repo),
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 externalScope = backgroundScope,
@@ -1788,7 +1695,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 queue = makeQueue(draftRepo = repo),
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 externalScope = backgroundScope,
@@ -1887,10 +1793,6 @@ class ReviewViewModelTest {
         )
     }
 
-    private fun noopInference(): InferenceJob = InferenceJob { _, _, _, _, _ ->
-        InferenceOutcome.Success("birdnet_v2_4", "2.4", emptyList())
-    }
-
     private fun TestScope.makeQueue(
         useCase: InferenceUseCase = FakeInferenceUseCase(),
         draftRepo: DraftRepository,
@@ -1929,7 +1831,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 queue = queue,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 externalScope = backgroundScope,
@@ -1985,7 +1886,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 queue = queue,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 externalScope = backgroundScope,
@@ -2031,7 +1931,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 queue = queue,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 externalScope = backgroundScope,
@@ -2075,7 +1974,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 queue = queue,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 externalScope = backgroundScope,
@@ -2085,7 +1983,6 @@ class ReviewViewModelTest {
                 },
             )
             vm.loadObservationDetail(55L, 111L)
-            vm.collapseObservationDetail(55L)
             vm.loadObservationDetail(55L, 111L)
             assertThat(fetchCount).isEqualTo(1)
             val row = vm.state.value.species.first { it.detectionId == 55L }
@@ -2148,7 +2045,6 @@ class ReviewViewModelTest {
             draftId = draftId,
             repo = repo,
             player = FakeAudioPlayer(),
-            inference = noopInference(),
             queue = queue,
             ioDispatcher = UnconfinedTestDispatcher(testScheduler),
             habitatPhotosFlow = photoDao.photosForDraft(draftId),
@@ -2180,7 +2076,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 queue = queue,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 habitatPhotosFlow = photoDao.photosForDraft(draftId),
@@ -2232,7 +2127,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 queue = queue,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 habitatPhotosFlow = photoDao.photosForDraft(draftId),
@@ -2252,55 +2146,6 @@ class ReviewViewModelTest {
             // Only 2 successful imports written to DAO; failed one is skipped.
             val inserted = photoDao.listForDraft(draftId)
             assertThat(inserted).hasSize(2)
-        }
-
-    @Test
-    fun `collapseObservationDetail resets state to NotLoaded`() =
-        runTest(UnconfinedTestDispatcher()) {
-            val draftId = "obs4"
-            val draftDao = FakeDraftDao().apply {
-                insert(draftFor(draftId, status = DraftStatus.PENDING_REVIEW))
-            }
-            val detectionDao = FakeDetectionDao().apply {
-                insertAll(
-                    listOf(
-                        DetectionEntity(
-                            id = 33L,
-                            draftId = draftId,
-                            taxonScientificName = "Hirundo rustica",
-                            taxonCommonName = null,
-                            maxConfidence = 0.75f,
-                            detectedWindows = 1,
-                            firstSeenMs = 0L,
-                            lastSeenMs = 1_000L,
-                            isSelectedByUser = false,
-                        )
-                    )
-                )
-            }
-            val repo = repo(draftDao, detectionDao)
-            val queue = makeQueue(draftRepo = repo)
-            val vm = ReviewViewModel(
-                draftId = draftId,
-                repo = repo,
-                player = FakeAudioPlayer(),
-                inference = noopInference(),
-                queue = queue,
-                ioDispatcher = UnconfinedTestDispatcher(testScheduler),
-                externalScope = backgroundScope,
-                observationFetcher = {
-                    com.sound2inat.inat.ObservationDetail("needs_id", 0, 0, emptyList())
-                },
-            )
-            vm.loadObservationDetail(33L, 222L)
-            val rowAfterLoad = vm.state.value.species.first { it.detectionId == 33L }
-            assertThat(rowAfterLoad.observationDetailState)
-                .isInstanceOf(ObservationDetailLoadState.Loaded::class.java)
-
-            vm.collapseObservationDetail(33L)
-            val rowAfterCollapse = vm.state.value.species.first { it.detectionId == 33L }
-            assertThat(rowAfterCollapse.observationDetailState)
-                .isEqualTo(ObservationDetailLoadState.NotLoaded)
         }
 
     @Test
@@ -2365,7 +2210,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 submission = submission,
                 tokenProvider = { "jwt" },
                 queue = queue,
@@ -2436,7 +2280,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 submission = submission,
                 tokenProvider = { "jwt" },
                 queue = queue,
@@ -2484,7 +2327,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 deleteAndForgetIncomplete = { rowId, obsId -> calls += rowId to obsId },
                 queue = queue,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
@@ -2513,7 +2355,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 deleteAndForgetIncomplete = { _, _ -> throw IllegalStateException("boom") },
                 queue = queue,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
@@ -2543,7 +2384,6 @@ class ReviewViewModelTest {
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
-                inference = noopInference(),
                 deleteAndForgetIncomplete = { _, _ ->
                     calls.incrementAndGet()
                     gate.await()

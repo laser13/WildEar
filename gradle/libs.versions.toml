@@ -12,7 +12,6 @@ room = "2.7.2"
 datastore = "1.1.1"
 coroutines = "1.9.0"
 okhttp = "4.12.0"
-jtransforms = "3.1"
 tflite = "2.16.1"
 tfliteSupport = "0.4.4"
 playLocation = "21.3.0"
@@ -61,7 +60,6 @@ coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-androi
 coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 okhttp-mockwebserver = { module = "com.squareup.okhttp3:mockwebserver", version.ref = "mockwebserver" }
-jtransforms = { module = "com.github.wendykierp:JTransforms", version.ref = "jtransforms" }
 tflite = { module = "org.tensorflow:tensorflow-lite", version.ref = "tflite" }
 tflite-gpu = { module = "org.tensorflow:tensorflow-lite-gpu", version.ref = "tflite" }
 tflite-support = { module = "org.tensorflow:tensorflow-lite-support", version.ref = "tfliteSupport" }

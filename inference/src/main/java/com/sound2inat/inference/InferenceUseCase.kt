@@ -116,7 +116,7 @@ internal class ProductionInferenceJob(
                 )
                 val modelStartMs = System.currentTimeMillis()
                 model.load(state.modelFile, state.labelsFile)
-                val runner = InferenceRunner(listOf(model))
+                val runner = InferenceRunner(model)
                 val perModel = coroutineScope {
                     val collector = launch {
                         runner.progress.collect { p ->
@@ -179,7 +179,6 @@ internal class ProductionInferenceJob(
             modelId = ids,
             modelVersion = versions,
             detections = rawDetections,
-            windows = allPreds,
         )
     }
 
@@ -201,7 +200,6 @@ internal class ProductionPerchAnalysisJob(
     private val models: List<BioacousticModel>,
     private val modelManager: ModelManager,
     private val settings: InferenceSettings,
-    private val parallelism: Int = 1,
     private val geoPriors: (suspend (Double?, Double?, Long) -> Map<String, Float>?)? = null,
 ) : PerchAnalysisJob {
 
@@ -220,21 +218,10 @@ internal class ProductionPerchAnalysisJob(
             ?: return@withContext PerchAnalysisOutcome.NotInstalled
         try {
             val perchStartMs = System.currentTimeMillis()
-            val instances = buildList {
-                repeat(parallelism) { add(perch.newInstance()) }
-            }
-            // Load all instances; if any load() throws, close already-loaded ones first.
-            val loaded = mutableListOf<BioacousticModel>()
-            try {
-                for (inst in instances) {
-                    inst.load(state.modelFile, state.labelsFile)
-                    loaded += inst
-                }
-            } catch (t: Throwable) {
-                loaded.forEach { runCatching { it.close() } }
-                throw t
-            }
-            val runner = InferenceRunner(models = loaded)
+            // The injected instance is shared, and the runner closes the one it is given.
+            val instance = perch.newInstance()
+            instance.load(state.modelFile, state.labelsFile)
+            val runner = InferenceRunner(instance)
             val preds = coroutineScope {
                 val collector = launch {
                     runner.progress.collect { p -> onProgress(p) }
@@ -245,7 +232,7 @@ internal class ProductionPerchAnalysisJob(
             }
             android.util.Log.i(
                 "InferenceTiming",
-                "Perch(parallelism=$parallelism): ${System.currentTimeMillis() - perchStartMs}ms total " +
+                "Perch: ${System.currentTimeMillis() - perchStartMs}ms total " +
                     "(load+inference, ${preds.size} raw preds)",
             )
             onProgress(1f)
@@ -265,7 +252,5 @@ internal class ProductionPerchAnalysisJob(
             android.util.Log.e("ProductionPerchAnalysisJob", "Perch run failed", t)
             PerchAnalysisOutcome.Failure(t.message ?: t::class.simpleName.orEmpty())
         }
-        // InferenceRunner closes all models (sequential: try/finally; parallel: async finally).
-        // No explicit perch.close() needed here.
     }
 }

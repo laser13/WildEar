@@ -27,8 +27,5 @@ interface PhotoDraftImageDao {
     fun listForDraft(draftId: String): List<PhotoDraftImageEntity>
 
     @Query("SELECT * FROM photo_draft_images ORDER BY sortOrder ASC, takenAtUtcMs ASC")
-    suspend fun listAll(): List<PhotoDraftImageEntity>
-
-    @Query("SELECT * FROM photo_draft_images ORDER BY sortOrder ASC, takenAtUtcMs ASC")
     fun observeAll(): Flow<List<PhotoDraftImageEntity>>
 }

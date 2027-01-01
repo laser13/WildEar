@@ -9,12 +9,6 @@ sealed interface InferenceOutcome {
         val modelId: String,
         val modelVersion: String,
         val detections: List<AggregatedDetection>,
-        /**
-         * Raw per-window predictions retained for overlay rendering on the
-         * Review screen. Not persisted — overlays disappear if the user closes
-         * and reopens the screen until inference reruns. (See Task 15.)
-         */
-        val windows: List<WindowPrediction> = emptyList(),
     ) : InferenceOutcome
 
     data class Failure(val message: String) : InferenceOutcome

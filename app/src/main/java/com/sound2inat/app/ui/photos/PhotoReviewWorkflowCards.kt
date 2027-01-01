@@ -10,19 +10,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -49,211 +46,6 @@ import com.sound2inat.app.ui.theme.cornerTopLarge24
 import com.sound2inat.inat.PhotoVisionPlanner
 import com.sound2inat.inat.PhotoVisionSuggestion
 import com.sound2inat.inat.PhotoVisionTarget
-
-@Composable
-fun PhotoWorkflowActionsCard(
-    state: PhotoReviewUiState,
-    onAddMorePhotos: () -> Unit,
-    onUpload: () -> Unit,
-    onRunVision: () -> Unit,
-    onOpenObservation: (String) -> Unit,
-) {
-    val primaryLabel = when {
-        state.isUploading -> stringResource(R.string.photos_workflow_primary_uploading)
-        state.vision.isLoading -> stringResource(R.string.photos_workflow_primary_getting)
-        !state.isUploaded -> stringResource(R.string.photos_workflow_primary_upload)
-        else -> stringResource(R.string.photos_workflow_primary_get_suggestions)
-    }
-    val primaryEnabled = when {
-        state.isUploading || state.vision.isLoading -> false
-        !state.isUploaded -> state.images.isNotEmpty()
-        else -> state.canRunVision
-    }
-    val primaryAction = when {
-        state.isUploading -> onUpload
-        state.vision.isLoading -> onRunVision
-        !state.isUploaded -> onUpload
-        else -> onRunVision
-    }
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(stringResource(R.string.photos_workflow_title), style = MaterialTheme.typography.titleMedium)
-            Text(
-                text = when {
-                    !state.isUploaded -> stringResource(R.string.photos_workflow_body_upload_first)
-                    state.canRunVision -> stringResource(R.string.photos_workflow_body_can_run)
-                    state.vision.isLoading -> stringResource(R.string.photos_workflow_body_loading)
-                    else -> stringResource(R.string.photos_workflow_body_ready)
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            Button(
-                onClick = primaryAction,
-                enabled = primaryEnabled,
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-            ) {
-                if (state.isUploading || state.vision.isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier
-                            .padding(end = 10.dp)
-                            .width(18.dp)
-                            .height(18.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                }
-                Text(primaryLabel)
-            }
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                OutlinedButton(
-                    onClick = onAddMorePhotos,
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    Text(stringResource(R.string.photos_workflow_add_photos))
-                }
-                state.observationUrl?.let { url ->
-                    FilledTonalButton(
-                        onClick = { onOpenObservation(url) },
-                        shape = MaterialTheme.shapes.medium,
-                    ) {
-                        Text(stringResource(R.string.photos_workflow_open_inat))
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun INaturalistStatusCard(
-    state: PhotoReviewUiState,
-    onUpload: () -> Unit,
-    onRetrySync: () -> Unit,
-    onOpenObservation: (String) -> Unit,
-) {
-    val observationUrl = state.observationUrl
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = if (state.isUploaded) {
-            MaterialTheme.colorScheme.surfaceContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
-        },
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(stringResource(R.string.photos_inat_title), style = MaterialTheme.typography.titleMedium)
-            when {
-                state.submitError != null && !state.isUploaded -> {
-                    Text(
-                        text = state.submitError,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Button(
-                        onClick = onUpload,
-                        shape = MaterialTheme.shapes.medium,
-                    ) {
-                        Text(stringResource(R.string.photos_workflow_primary_upload))
-                    }
-                }
-                state.isUploading -> {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier
-                                .width(20.dp)
-                                .height(20.dp),
-                            strokeWidth = 2.dp,
-                        )
-                        Text(
-                            text = stringResource(R.string.photos_inat_uploading),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                state.isUploaded -> {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.CloudUpload,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = stringResource(R.string.photos_inat_uploaded),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            state.inatObservationId?.let { id ->
-                                if (observationUrl != null) {
-                                    TextButton(onClick = { onOpenObservation(observationUrl) }) {
-                                        Text(stringResource(R.string.photos_inat_observation_id, id))
-                                    }
-                                } else {
-                                    Text(
-                                        text = stringResource(R.string.photos_inat_observation_id, id),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    if (state.syncError != null) {
-                        Text(
-                            text = state.syncError,
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        TextButton(onClick = onRetrySync) {
-                            Text(stringResource(R.string.photos_inat_retry_sync))
-                        }
-                    }
-                    observationUrl?.let { url ->
-                        TextButton(onClick = { onOpenObservation(url) }) {
-                            Text(stringResource(R.string.photos_workflow_open_inat))
-                        }
-                    }
-                }
-                else -> {
-                    Text(stringResource(R.string.photos_inat_not_uploaded), style = MaterialTheme.typography.bodyLarge)
-                    Button(
-                        onClick = onUpload,
-                        shape = MaterialTheme.shapes.medium,
-                    ) {
-                        Text(stringResource(R.string.photos_workflow_primary_upload))
-                    }
-                }
-            }
-        }
-    }
-}
 
 @Composable
 fun IdentificationStatusCard(

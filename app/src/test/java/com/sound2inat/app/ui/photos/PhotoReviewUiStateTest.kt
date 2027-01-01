@@ -96,67 +96,6 @@ class PhotoReviewUiStateTest {
     }
 
     @Test
-    fun `unavailable genus and family actions are hidden from the ladder`() {
-        val ladder = PhotoVisionLadder(
-            topCandidates = listOf(
-                PhotoVisionSuggestion(
-                    taxonId = 101L,
-                    scientificName = "Ammophila sabulosa",
-                    commonName = "Sand wasp",
-                    rank = "species",
-                    rankLevel = 10,
-                    score = 0.91,
-                    iconicTaxonName = "Insecta",
-                ),
-            ),
-        )
-
-        assertThat(ladder.availableRankActions()).isEmpty()
-    }
-
-    @Test
-    fun `available rank actions include only genus and family suggestions when present`() {
-        val ladder = PhotoVisionLadder(
-            topCandidates = listOf(
-                PhotoVisionSuggestion(
-                    taxonId = 101L,
-                    scientificName = "Ammophila sabulosa",
-                    commonName = "Sand wasp",
-                    rank = "species",
-                    rankLevel = 10,
-                    score = 0.91,
-                    iconicTaxonName = "Insecta",
-                ),
-            ),
-            higherTaxa = listOf(
-                PhotoVisionSuggestion(
-                    taxonId = 102L,
-                    scientificName = "Ammophila",
-                    commonName = null,
-                    rank = "genus",
-                    rankLevel = 20,
-                    score = 0.61,
-                    iconicTaxonName = "Insecta",
-                ),
-                PhotoVisionSuggestion(
-                    taxonId = 103L,
-                    scientificName = "Vespidae",
-                    commonName = "Paper wasps",
-                    rank = "family",
-                    rankLevel = 30,
-                    score = 0.49,
-                    iconicTaxonName = "Insecta",
-                ),
-            ),
-        )
-
-        assertThat(ladder.availableRankActions().map { it.label }).containsExactly(
-            "Use genus only",
-            "Use family only",
-        ).inOrder()
-    }
-
-    @Test
     fun `photo vision target selector is a compact segmented control without only labels`() {
         val source = java.io.File(
             "src/main/java/com/sound2inat/app/ui/photos/PhotoReviewWorkflowCards.kt"

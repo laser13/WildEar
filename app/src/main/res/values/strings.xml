@@ -21,7 +21,6 @@
     <string name="btn_perch">Perch</string>
     <string name="cd_settings">Settings</string>
     <string name="cd_back">Back</string>
-    <string name="cd_cancel">Cancel</string>
     <string name="cd_delete">Delete</string>
     <string name="cd_stop">Stop</string>
     <string name="cd_take_habitat_photo">Take habitat photo</string>
@@ -29,7 +28,6 @@
     <string name="cd_uploaded_to_inat">Uploaded to iNaturalist</string>
 
     <!-- Home screen -->
-    <string name="fab_record">Record</string>
     <string name="home_model_not_installed">Model not installed — analysis will run after you install it in Settings.</string>
     <string name="home_no_recordings_filter">No recordings match this filter</string>
     <string name="home_empty_title">No recordings yet</string>
@@ -40,27 +38,18 @@
     <string name="filter_delete_selected">Delete (%1$d)</string>
     <string name="cd_filter_uploaded">Uploaded</string>
     <string name="cd_filter_nothing_detected">Nothing detected</string>
-    <string name="label_today">Today</string>
-    <string name="label_yesterday">Yesterday</string>
     <!-- Recording card status headlines -->
     <string name="home_headline_nothing_detected">Nothing detected</string>
     <string name="home_headline_analyzing">Analyzing…</string>
     <string name="home_headline_reanalyzing">Re-analyzing…</string>
     <string name="home_headline_analysis_failed">Analysis failed</string>
-    <string name="home_headline_in_queue">In queue</string>
     <string name="home_headline_ready_review">Ready to review</string>
     <string name="home_headline_ready_submit">Ready to submit</string>
     <string name="home_headline_submitted">Submitted to iNaturalist</string>
     <!-- Recording card supporting status labels -->
-    <string name="home_label_no_detections">No detections</string>
-    <string name="home_label_analyzing">Analyzing</string>
     <string name="home_label_analyzing_progress">Analyzing… %1$d%%</string>
     <string name="home_label_up_next">Up next</string>
     <string name="home_label_in_queue">In queue (#%1$d)</string>
-    <string name="home_label_analysis_failed">Analysis failed</string>
-    <string name="home_label_needs_review">Needs review</string>
-    <string name="home_label_not_submitted">Not submitted</string>
-    <string name="home_label_submitted">Submitted</string>
     <!-- Single recording delete dialog -->
     <string name="dialog_delete_single_title">Delete recording?</string>
     <string name="dialog_delete_single_blocked_title">Cannot delete</string>
@@ -70,7 +59,6 @@
     <string name="dialog_bulk_delete_body">This will permanently delete the selected recordings and their audio files.</string>
 
     <!-- Recording screen -->
-    <string name="title_recording">Recording</string>
     <string name="recording_starting">Starting…</string>
     <string name="recording_auto_stop">Long recording — auto-stop at 10:00</string>
     <string name="label_gps">GPS</string>
@@ -81,11 +69,9 @@
     <string name="live_unlikely_title">Unlikely — not observed nearby</string>
 
     <!-- Review screen -->
-    <string name="title_review">Review</string>
     <string name="review_no_species">No species detected.</string>
     <string name="review_unlikely_section">Unlikely — not observed nearby</string>
     <string name="review_analyzing_audio">Analyzing audio…</string>
-    <string name="review_no_location">No location</string>
     <string name="review_section_detected_wildlife">Detected wildlife</string>
     <string name="review_submit_uploading">Uploading…</string>
     <string name="review_submit_signing_in">Signing in to iNaturalist…</string>
@@ -97,8 +83,6 @@
     <string name="cd_region_confirmed">Observed in region</string>
     <string name="cd_region_not_confirmed">Not observed in region</string>
     <string name="cd_region_unverified">Regional check unavailable</string>
-    <string name="review_denoise_off">Denoise off</string>
-    <string name="review_denoise_on">Denoise on</string>
     <string name="label_include_habitat_photo">Include habitat photo</string>
     <string name="inference_queued_next">Next in queue</string>
     <string name="inference_queued_position">Queued · position %d · ~%d min</string>
@@ -137,7 +121,6 @@
     <string name="review_rejected_section">Not present (%1$d)</string>
 
     <!-- Species details sheet -->
-    <string name="sheet_model_scores">Model scores</string>
     <string name="sheet_label_birdnet">BirdNET</string>
     <string name="sheet_label_perch">Perch</string>
     <string name="sheet_label_confidence">Confidence</string>
@@ -318,23 +301,9 @@
     </plurals>
 
     <!-- Photo review: workflow + iNaturalist status cards -->
-    <string name="photos_workflow_title">Workflow actions</string>
-    <string name="photos_workflow_primary_uploading">Uploading…</string>
-    <string name="photos_workflow_primary_getting">Getting suggestions…</string>
-    <string name="photos_workflow_primary_upload">Upload to iNaturalist</string>
     <string name="photos_workflow_primary_get_suggestions">Get iNaturalist suggestions</string>
-    <string name="photos_workflow_body_upload_first">Upload the observation first, then request iNaturalist suggestions.</string>
-    <string name="photos_workflow_body_can_run">Get iNaturalist suggestions for the uploaded observation.</string>
-    <string name="photos_workflow_body_loading">iNaturalist suggestions are loading.</string>
-    <string name="photos_workflow_body_ready">The upload is ready. Request iNaturalist suggestions when the observation syncs.</string>
     <string name="photos_workflow_add_photos">Add photos</string>
-    <string name="photos_workflow_open_inat">Open on iNaturalist</string>
 
-    <string name="photos_inat_title">iNaturalist</string>
-    <string name="photos_inat_uploading">Uploading…</string>
-    <string name="photos_inat_uploaded">Uploaded</string>
-    <string name="photos_inat_not_uploaded">Not uploaded yet</string>
-    <string name="photos_inat_retry_sync">Retry sync</string>
     <!-- %1$s = iNaturalist observation id -->
     <string name="photos_inat_observation_id">Observation ID %1$s</string>
 
