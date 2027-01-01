@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <!-- Drawn under ic_fox, so the group and the path must match its "cream" silhouette. -->
+    <group
+        android:pivotX="468.5"
+        android:pivotY="421.25"
+        android:scaleX="0.75186"
+        android:scaleY="0.75186"
+        android:translateX="43.5"
+        android:translateY="88.91">
+        <path
+            android:strokeColor="#BD642C"
+            android:strokeWidth="30"
+            android:strokeLineJoin="round"
+            android:pathData="
+                M 229,145.5       C 284,145.5 370,321 378.2,454.5       C 399,455 422,461.3 441.5,470.3       C 494,369.8 654.5,277 732.9,277       C 766.2,277 781.75,290.5 781.75,323.3       C 781.75,417.3 685.3,559 568.5,591       C 513.4,606.1 515.3,631.4 457.5,649       C 389.5,669.8 386.5,703.3 350,696.4       C 322,691.1 325.6,665.2 309.5,637.1       C 290.7,604.2 267.2,595.6 253.8,542.6       C 247.8,518.8 244.9,508.1 225.8,488.1       C 179.1,439.2 155.25,375.5 155.25,306       C 155.25,230.9 192.8,145.5 229,145.5 Z" />
+    </group>
+</vector>

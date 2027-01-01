@@ -20,6 +20,8 @@ import androidx.navigation.NavController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.sound2inat.app.R
+import com.sound2inat.app.ui.theme.onRecordButton
+import com.sound2inat.app.ui.theme.recordButton
 
 /**
  * Top-level scaffold owning bottom navigation and capture shortcuts. Shell
@@ -74,7 +76,11 @@ fun RootScaffold() {
         floatingActionButton = {
             if (showShellChrome) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SmallFloatingActionButton(onClick = { nav.navigate(Routes.RECORDING) }) {
+                    SmallFloatingActionButton(
+                        onClick = { nav.navigate(Routes.RECORDING) },
+                        containerColor = recordButton,
+                        contentColor = onRecordButton,
+                    ) {
                         Icon(
                             Icons.Outlined.Mic,
                             contentDescription = stringResource(R.string.cd_fab_record_audio),
