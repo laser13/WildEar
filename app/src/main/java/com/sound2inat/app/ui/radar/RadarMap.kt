@@ -1,5 +1,7 @@
 package com.sound2inat.app.ui.radar
 
+import android.annotation.SuppressLint
+import android.view.MotionEvent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
@@ -37,6 +39,7 @@ internal fun RadarMap(
             setTileSource(TileSourceFactory.MAPNIK)
             setMultiTouchControls(true)
             controller.setZoom(13.0)
+            keepSidewaysDrags()
         }
     }
     DisposableEffect(lifecycleOwner, mapView) {
@@ -79,4 +82,11 @@ internal fun RadarMap(
         },
         modifier = modifier,
     )
+}
+
+/** Without this the tab pager around the map takes a sideways drag over and switches tabs. */
+@SuppressLint("ClickableViewAccessibility")
+private fun MapView.keepSidewaysDrags() = setOnTouchListener { view, event ->
+    if (event.actionMasked == MotionEvent.ACTION_DOWN) view.parent?.requestDisallowInterceptTouchEvent(true)
+    false
 }
