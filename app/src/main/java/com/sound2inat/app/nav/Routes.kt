@@ -4,9 +4,8 @@ import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
 object Routes {
+    /** The tabs: recordings, photos, nearby. */
     const val HOME = "home"
-    const val PHOTOS = "photos"
-    const val RADAR = "radar"
     const val RECORDING = "recording"
     const val REVIEW = "review/{draftId}"
     const val PHOTO_CAPTURE = "photo_capture?draftId={draftId}"

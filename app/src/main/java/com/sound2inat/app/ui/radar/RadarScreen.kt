@@ -36,15 +36,17 @@ import com.sound2inat.inat.SpeciesAggregate
 
 private const val MAP_HEIGHT_DP = 280
 
+/** @param isOpen false while the tab is only being dragged into view: too early to ask for location. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RadarScreen(onOpenSettings: () -> Unit) {
+fun RadarScreen(isOpen: Boolean, onOpenSettings: () -> Unit) {
     val vm: RadarViewModel = hiltViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val perms = LocalPermissionsController.current
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(isOpen) {
+        if (!isOpen) return@LaunchedEffect
         if (perms.statuses.value[Permission.ACCESS_FINE_LOCATION] != PermissionStatus.GRANTED) {
             val result = perms.request(setOf(Permission.ACCESS_FINE_LOCATION))
             if (result[Permission.ACCESS_FINE_LOCATION] == PermissionStatus.GRANTED) {

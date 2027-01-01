@@ -22,8 +22,9 @@ import com.sound2inat.app.ui.settings.SettingsScreen
 
 @Suppress("FunctionNaming")
 @Composable
-fun Sound2iNatNavHost(
+internal fun Sound2iNatNavHost(
     nav: NavHostController,
+    tabs: MainTabsState,
     padding: PaddingValues,
 ) {
     NavHost(
@@ -34,23 +35,29 @@ fun Sound2iNatNavHost(
             .consumeWindowInsets(padding),
     ) {
         composable(Routes.HOME) {
-            HomeScreen(
-                onOpenDraft = { id -> nav.navigate(Routes.review(id)) },
-                onSettings = { nav.navigate(Routes.SETTINGS) },
-            )
-        }
-        composable(Routes.PHOTOS) {
-            PhotosScreen(
-                onOpenPhotoDraft = { id -> nav.navigate(Routes.photoReview(id)) },
-                onStartCapture = { nav.navigate(Routes.photoCapture()) },
-            )
-        }
-        composable(Routes.RADAR) {
-            RadarScreen(onOpenSettings = { nav.navigate(Routes.SETTINGS) })
+            TabPager(tabs) { tab, isOpen ->
+                when (tab) {
+                    MainTab.RECORDINGS -> HomeScreen(
+                        onOpenDraft = { id -> nav.navigate(Routes.review(id)) },
+                        onSettings = { nav.navigate(Routes.SETTINGS) },
+                    )
+                    MainTab.PHOTOS -> PhotosScreen(
+                        onOpenPhotoDraft = { id -> nav.navigate(Routes.photoReview(id)) },
+                        onStartCapture = { nav.navigate(Routes.photoCapture()) },
+                    )
+                    MainTab.NEARBY -> RadarScreen(
+                        isOpen = isOpen,
+                        onOpenSettings = { nav.navigate(Routes.SETTINGS) },
+                    )
+                }
+            }
         }
         composable(Routes.RECORDING) {
             RecordingScreen(
-                onDone = { id -> nav.navigate(Routes.review(id)) { popUpTo(Routes.HOME) } },
+                onDone = { id ->
+                    tabs.openUnseen(MainTab.RECORDINGS)
+                    nav.navigate(Routes.review(id)) { popUpTo(Routes.HOME) }
+                },
                 onCancel = { nav.popBackStack() },
             )
         }
