@@ -1,5 +1,6 @@
 package com.sound2inat.app
 
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -36,6 +37,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // The lists run under the system buttons and fade out there on their own.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
         // Idempotent and skips the live session, so re-running on Activity recreation is harmless.
         applicationScope.launch { recordingController.get().recoverInterrupted() }
         val perms = AndroidPermissionsController(this)

@@ -23,8 +23,7 @@ import com.sound2inat.app.ui.theme.onRecordButton
 import com.sound2inat.app.ui.theme.recordButton
 
 /**
- * Top-level scaffold owning the tab strip and capture shortcuts. Shell
- * chrome shows only over the tabs; full-screen flows hide it.
+ * Top-level scaffold owning the capture shortcuts, which show only over the tabs.
  */
 @Suppress("FunctionNaming")
 @Composable
@@ -32,13 +31,12 @@ fun RootScaffold() {
     val nav = rememberNavController()
     val tabs = rememberMainTabsState()
     val backStack by nav.currentBackStackEntryAsState()
-    val showShellChrome = backStack?.destination?.route == Routes.HOME
+    val isOnTabs = backStack?.destination?.route == Routes.HOME
     val buttonLift by animateDpAsState(tabs.buttonLift, label = "captureButtons")
 
     Scaffold(
-        bottomBar = { if (showShellChrome) TabStrip(tabs) },
         floatingActionButton = {
-            if (showShellChrome) {
+            if (isOnTabs) {
                 Row(
                     modifier = Modifier.offset { IntOffset(0, -buttonLift.roundToPx()) },
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -63,6 +61,6 @@ fun RootScaffold() {
             }
         },
     ) { padding ->
-        Sound2iNatNavHost(nav = nav, tabs = tabs, padding = padding)
+        Sound2iNatNavHost(nav = nav, tabs = tabs, isOnTabs = isOnTabs, padding = padding)
     }
 }

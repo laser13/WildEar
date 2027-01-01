@@ -1,6 +1,7 @@
 package com.sound2inat.app.nav
 
 import android.app.Application
+import android.view.View
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Box
@@ -8,17 +9,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -30,6 +30,9 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.google.common.truth.Truth.assertThat
 import com.sound2inat.app.ui.radar.RadarMap
 import org.junit.Before
@@ -48,6 +51,8 @@ class MainTabsTest {
     val compose = createComposeRule()
 
     private lateinit var tabs: MainTabsState
+    private lateinit var view: View
+    private var bottomPadding = 0.dp
     private lateinit var back: OnBackPressedDispatcher
     private var isShown by mutableStateOf(true)
     private val photoRow = LazyListState()
@@ -58,24 +63,24 @@ class MainTabsTest {
         compose.mainClock.autoAdvance = false
         compose.setContent {
             tabs = rememberMainTabsState()
+            view = LocalView.current
             back = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
             if (!isShown) return@setContent
-            Scaffold(bottomBar = { TabStrip(tabs) }) { padding ->
-                TabPager(tabs, Modifier.padding(padding)) { tab, isOpen ->
-                    if (isOpen && tab !in opened) opened += tab
-                    Column(Modifier.fillMaxSize().testTag("page-$tab")) {
-                        when (tab) {
-                            MainTab.RECORDINGS -> LazyRow(Modifier.testTag("photos"), photoRow) {
-                                items(20) { Box(Modifier.size(100.dp)) { Text("bird $it") } }
-                            }
-                            MainTab.PHOTOS -> Unit
-                            MainTab.NEARBY -> RadarMap(
-                                pins = emptyList(),
-                                userLocation = null,
-                                onPinTap = {},
-                                modifier = Modifier.fillMaxWidth().height(280.dp).testTag("map"),
-                            )
+            TabPager(tabs) { tab, isOpen, padding ->
+                bottomPadding = padding
+                if (isOpen && tab !in opened) opened += tab
+                Column(Modifier.fillMaxSize().testTag("page-$tab")) {
+                    when (tab) {
+                        MainTab.RECORDINGS -> LazyRow(Modifier.testTag("photos"), photoRow) {
+                            items(20) { Box(Modifier.size(100.dp)) { Text("bird $it") } }
                         }
+                        MainTab.PHOTOS -> Unit
+                        MainTab.NEARBY -> RadarMap(
+                            pins = emptyList(),
+                            userLocation = null,
+                            onPinTap = {},
+                            modifier = Modifier.fillMaxWidth().height(280.dp).testTag("map"),
+                        )
                     }
                 }
             }
@@ -220,6 +225,35 @@ class MainTabsTest {
         assertThat(tabs.pager.settledPage).isEqualTo(MainTab.RECORDINGS.ordinal)
     }
 
+    @Test
+    fun `pages run under the strip and the system buttons`() {
+        showSystemButtons()
+
+        val page = compose.onNodeWithTag("page-RECORDINGS").fetchSemanticsNode().boundsInRoot
+        val strip = compose.onNodeWithContentDescription("Tabs").fetchSemanticsNode().boundsInRoot
+
+        assertThat(page.bottom).isEqualTo(view.height.toFloat())
+        assertThat(strip.bottom).isEqualTo(view.height - SYSTEM_BUTTONS_PX.toFloat())
+    }
+
+    @Test
+    fun `the end of a page is kept clear of the system buttons`() {
+        val without = bottomPadding
+        showSystemButtons()
+
+        assertThat((bottomPadding - without).value).isWithin(0.1f).of(48f)
+    }
+
+    private fun showSystemButtons() {
+        compose.runOnUiThread {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, SYSTEM_BUTTONS_PX))
+                .build()
+            ViewCompat.dispatchApplyWindowInsets(view, insets)
+        }
+        advance(500)
+    }
+
     private fun goTo(tab: MainTab) {
         compose.runOnIdle { tabs.openUnseen(tab) }
         advance(2_000)
@@ -232,5 +266,10 @@ class MainTabsTest {
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(ms)
         compose.waitForIdle()
+    }
+
+    private companion object {
+        /** 48 dp at the test's density. */
+        const val SYSTEM_BUTTONS_PX = 132
     }
 }

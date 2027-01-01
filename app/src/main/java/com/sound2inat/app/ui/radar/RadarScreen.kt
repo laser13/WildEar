@@ -2,6 +2,8 @@ package com.sound2inat.app.ui.radar
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -36,10 +39,13 @@ import com.sound2inat.inat.SpeciesAggregate
 
 private const val MAP_HEIGHT_DP = 280
 
-/** @param isOpen false while the tab is only being dragged into view: too early to ask for location. */
+/**
+ * @param isOpen false while the tab is only being dragged into view: too early to ask for location.
+ * @param bottomPadding room at the end of the list, so its last item scrolls clear of what floats over it.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RadarScreen(isOpen: Boolean, onOpenSettings: () -> Unit) {
+fun RadarScreen(isOpen: Boolean, bottomPadding: Dp, onOpenSettings: () -> Unit) {
     val vm: RadarViewModel = hiltViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
@@ -56,6 +62,7 @@ fun RadarScreen(isOpen: Boolean, onOpenSettings: () -> Unit) {
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
         topBar = {
             Sound2iNatTopBar(
                 title = stringResource(R.string.title_radar),
@@ -87,6 +94,7 @@ fun RadarScreen(isOpen: Boolean, onOpenSettings: () -> Unit) {
             ) {
                 RadarBody(
                     state = state,
+                    bottomPadding = bottomPadding,
                     onRowTap = { row -> ctx.openCustomTab(row.nearestObservationUrl) },
                 )
             }
@@ -97,6 +105,7 @@ fun RadarScreen(isOpen: Boolean, onOpenSettings: () -> Unit) {
 @Composable
 private fun RadarBody(
     state: RadarUiState,
+    bottomPadding: Dp,
     onRowTap: (SpeciesAggregate) -> Unit,
 ) {
     when {
@@ -127,7 +136,7 @@ private fun RadarBody(
             )
         }
         else -> {
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomPadding)) {
                 items(state.species, key = { it.taxonId }) { row ->
                     SpeciesCountRow(row = row, onTap = onRowTap)
                 }

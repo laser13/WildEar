@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -23,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -32,10 +34,12 @@ import com.sound2inat.app.ui.common.Sound2iNatTopBar
 import com.sound2inat.app.ui.common.datedSections
 import com.sound2inat.app.ui.common.groupDatedItems
 
+/** @param bottomPadding room at the end of the list, so its last item scrolls clear of what floats over it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("FunctionNaming")
 @Composable
 fun PhotosScreen(
+    bottomPadding: Dp,
     onOpenPhotoDraft: (String) -> Unit,
     onStartCapture: () -> Unit,
 ) {
@@ -60,6 +64,7 @@ fun PhotosScreen(
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
         topBar = {
             Sound2iNatTopBar(title = stringResource(R.string.title_photos))
         },
@@ -94,7 +99,7 @@ fun PhotosScreen(
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
-                            contentPadding = PaddingValues(top = 16.dp, bottom = 16.dp),
+                            contentPadding = PaddingValues(top = 16.dp, bottom = bottomPadding),
                         ) {
                             datedSections(
                                 groups = groups,
