@@ -229,11 +229,6 @@ private fun InferenceSection(state: SettingsUiState, vm: SettingsViewModel) {
         checked = state.audioSourceRaw,
         onCheckedChange = { vm.setAudioSourceRaw(it) },
     )
-    ToggleRow(
-        label = stringResource(R.string.label_yamnet_gate),
-        checked = state.yamNetGateEnabled,
-        onCheckedChange = { vm.setYamNetGateEnabled(it) },
-    )
     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
     Text(stringResource(R.string.label_min_confidence, "%.2f".format(state.minConfidenceDisplay)))
     Slider(

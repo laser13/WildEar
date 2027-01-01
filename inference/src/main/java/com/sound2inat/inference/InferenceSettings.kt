@@ -10,7 +10,6 @@ import kotlinx.coroutines.flow.Flow
 interface InferenceSettings {
     val minConfidenceDisplay: Flow<Float>
     val minWindows: Flow<Int>
-    val yamNetGateEnabled: Flow<Boolean>
     val birdNetMetaEnabled: Flow<Boolean>
     val lastKnownLat: Flow<Double?>
     val lastKnownLon: Flow<Double?>

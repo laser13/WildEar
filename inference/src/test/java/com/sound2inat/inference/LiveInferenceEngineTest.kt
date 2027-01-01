@@ -57,7 +57,6 @@ class LiveInferenceEngineTest {
         val model = fakeModel("Turdus merula", 0.9f)
         val engine = LiveInferenceEngine(
             model = model,
-            yamNetGate = null,
             spectralSubtractor = null, // disable to isolate timing
             usePreprocessing = false, // disable for predictability
             sampleRateHz = sampleRateHz,
@@ -83,7 +82,6 @@ class LiveInferenceEngineTest {
         val model = fakeModel("X x", 0.5f)
         val engine = LiveInferenceEngine(
             model = model,
-            yamNetGate = null,
             spectralSubtractor = null,
             usePreprocessing = false,
             sampleRateHz = sampleRateHz,
@@ -105,67 +103,9 @@ class LiveInferenceEngineTest {
     }
 
     @Test
-    fun `DOWNRANK gate with low-confidence model suppresses predictions`() = runTest(UnconfinedTestDispatcher()) {
-        val emitted = mutableListOf<WindowPrediction>()
-        val model = object : BioacousticModel {
-            override val modelId = "fake"
-            override val modelVersion = "0"
-            override val expectedSampleRateHz = 48_000
-            override val windowMs = 3_000L
-            override suspend fun load(modelFile: java.io.File, labelsFile: java.io.File) = Unit
-            override suspend fun predict(
-                pcmFloat32: FloatArray,
-                sampleRateHz: Int,
-                latitude: Double?,
-                longitude: Double?,
-                observedAtMillis: Long,
-                windowStartMs: Long,
-                windowEndMs: Long,
-            ): List<WindowPrediction> = listOf(
-                WindowPrediction(
-                    startMs = windowStartMs,
-                    endMs = windowEndMs,
-                    taxonScientificName = "Fakus testus",
-                    taxonCommonName = null,
-                    confidence = 0.30f, // below 0.7 HIGH_CONFIDENCE_OVERRIDE
-                )
-            )
-            override fun close() = Unit
-            override fun newInstance(): BioacousticModel = this
-        }
-        // Gate returns DOWNRANK — low-confidence predictions should be suppressed
-        val downrankGate = YamNetGate { _, _ ->
-            YamNetGateResult(
-                biologicalScore = 0.02f,
-                backgroundScore = 0.85f,
-                recommendation = GateRecommendation.DOWNRANK,
-            )
-        }
-        val engine = LiveInferenceEngine(
-            model = model,
-            yamNetGate = downrankGate,
-            spectralSubtractor = null,
-            usePreprocessing = false,
-            sampleRateHz = sampleRateHz,
-            windowSamples = windowSamples,
-            hopSamples = hopSamples,
-        )
-        engine.start(backgroundScope)
-        val collector = backgroundScope.launch { engine.predictions.collect { emitted += it } }
-        engine.feed(FloatArray(windowSamples) { 0.1f })
-        runCurrent()
-        engine.drainAndStop()
-        runCurrent()
-
-        assertThat(emitted).isEmpty()
-        collector.cancel()
-    }
-
-    @Test
     fun `stop without feed completes cleanly`() = runTest(UnconfinedTestDispatcher()) {
         val engine = LiveInferenceEngine(
             model = fakeModel("x", 0f),
-            yamNetGate = null,
             spectralSubtractor = null,
             usePreprocessing = false,
             sampleRateHz = sampleRateHz,
@@ -180,7 +120,6 @@ class LiveInferenceEngineTest {
     fun `stop is idempotent`() = runTest(UnconfinedTestDispatcher()) {
         val engine = LiveInferenceEngine(
             model = fakeModel("x", 0f),
-            yamNetGate = null,
             spectralSubtractor = null,
             usePreprocessing = false,
             sampleRateHz = sampleRateHz,
@@ -197,7 +136,6 @@ class LiveInferenceEngineTest {
     fun `feed in tiny blocks still emits at correct cadence`() = runTest(UnconfinedTestDispatcher()) {
         val engine = LiveInferenceEngine(
             model = fakeModel("Y", 0.5f),
-            yamNetGate = null,
             spectralSubtractor = null,
             usePreprocessing = false,
             sampleRateHz = sampleRateHz,
@@ -245,7 +183,6 @@ class LiveInferenceEngineTest {
     fun `usePreprocessing defaults to false (raw-first)`() {
         val engine = LiveInferenceEngine(
             model = fakeModel("x", 0f),
-            yamNetGate = null,
             spectralSubtractor = null,
             sampleRateHz = sampleRateHz,
             windowSamples = windowSamples,
@@ -258,7 +195,6 @@ class LiveInferenceEngineTest {
     fun `usePreprocessing=true flag is stored and readable`() {
         val engine = LiveInferenceEngine(
             model = fakeModel("x", 0f),
-            yamNetGate = null,
             spectralSubtractor = null,
             sampleRateHz = sampleRateHz,
             windowSamples = windowSamples,
@@ -293,7 +229,6 @@ class LiveInferenceEngineTest {
         val spy = SpySpectralSubtractor()
         val engine = LiveInferenceEngine(
             model = fakeModel("X", 0.5f),
-            yamNetGate = null,
             spectralSubtractor = spy,
             sampleRateHz = sampleRateHz,
             windowSamples = windowSamples,
@@ -326,7 +261,6 @@ class LiveInferenceEngineTest {
         hopSamples: Int,
     ) : LiveInferenceEngine(
         model = model,
-        yamNetGate = null,
         spectralSubtractor = null,
         sampleRateHz = sampleRateHz,
         windowSamples = windowSamples,
@@ -393,7 +327,6 @@ class LiveInferenceEngineTest {
         }
         val engine = LiveInferenceEngine(
             model = slowModel,
-            yamNetGate = null,
             spectralSubtractor = null,
             usePreprocessing = false,
             sampleRateHz = sampleRateHz,
@@ -432,7 +365,6 @@ class LiveInferenceEngineTest {
         val tinyHop = 512
         val engine = LiveInferenceEngine(
             model = fakeModel("X", 0.5f),
-            yamNetGate = null,
             spectralSubtractor = latchSub,
             sampleRateHz = sampleRateHz,
             windowSamples = tinyWindow,

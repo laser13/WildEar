@@ -17,7 +17,6 @@ class SettingsInferenceAdapterTest {
         val settings = mockk<Settings>(relaxed = true) {
             every { minConfidenceDisplay } returns flowOf(0.33f)
             every { minWindows } returns flowOf(4)
-            every { yamNetGateEnabled } returns flowOf(true)
             every { birdNetMetaEnabled } returns flowOf(false)
             every { lastKnownLat } returns flowOf(12.5)
             every { lastKnownLon } returns flowOf(-7.25)
@@ -26,7 +25,6 @@ class SettingsInferenceAdapterTest {
 
         assertThat(adapter.minConfidenceDisplay.first()).isEqualTo(0.33f)
         assertThat(adapter.minWindows.first()).isEqualTo(4)
-        assertThat(adapter.yamNetGateEnabled.first()).isTrue()
         assertThat(adapter.birdNetMetaEnabled.first()).isFalse()
         assertThat(adapter.lastKnownLat.first()).isEqualTo(12.5)
         assertThat(adapter.lastKnownLon.first()).isEqualTo(-7.25)

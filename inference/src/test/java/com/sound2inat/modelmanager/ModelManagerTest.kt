@@ -221,6 +221,20 @@ class ModelManagerTest {
         assertThat(keep.exists()).isTrue()
     }
 
+    @Test fun `start-up cleanup deletes the YAMNet model and keeps the ones in use`() {
+        val dir = File(tmp.root, "models").apply { mkdirs() }
+        val yamNet = listOf("yamnet_v1.tflite", "yamnet_v1.labels.txt")
+            .map { File(dir, it).apply { writeText("x") } }
+        val inUse = listOf("birdnet_v3.tflite", "birdnet_geo_v3.tflite", "perch_v2.tflite")
+            .map { File(dir, it).apply { writeText("x") } }
+        val mm = ModelManager(filesDir = tmp.root, http = OkHttpClient())
+
+        mm.removeObsolete(ModelIds.OBSOLETE_IDS)
+
+        assertThat(yamNet.none { it.exists() }).isTrue()
+        assertThat(inUse.all { it.exists() }).isTrue()
+    }
+
     @Test fun `ensureHiddenInstalled fetches a missing companion once a visible model is ready`() = runTest {
         val vModel = ByteArray(32) { 1 }
         val vLabels = "v".toByteArray()

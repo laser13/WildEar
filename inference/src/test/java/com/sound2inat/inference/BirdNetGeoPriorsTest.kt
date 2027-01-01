@@ -72,7 +72,6 @@ class BirdNetGeoPriorsTest {
         object : InferenceSettings {
             override val minConfidenceDisplay = flowOf(0.25f)
             override val minWindows = flowOf(1)
-            override val yamNetGateEnabled = flowOf(false)
             override val birdNetMetaEnabled = flowOf(enabled)
             override val lastKnownLat = flowOf(lastLat)
             override val lastKnownLon = flowOf(lastLon)

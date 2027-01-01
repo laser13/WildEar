@@ -41,8 +41,6 @@ class SettingsViewModel(
     private val writeRegionRadiusKm: suspend (Int) -> Unit,
     private val minWindowsFlow: Flow<Int>,
     private val writeMinWindows: suspend (Int) -> Unit,
-    private val yamNetGateEnabledFlow: Flow<Boolean>,
-    private val writeYamNetGateEnabled: suspend (Boolean) -> Unit,
     private val birdNetMetaEnabledFlow: Flow<Boolean>,
     private val writeBirdNetMetaEnabled: suspend (Boolean) -> Unit,
     private val allowDeleteUploadedFlow: Flow<Boolean>,
@@ -77,8 +75,6 @@ class SettingsViewModel(
         writeRegionRadiusKm = { settings.setRegionRadiusKm(it) },
         minWindowsFlow = settings.minWindows,
         writeMinWindows = { settings.setMinWindows(it) },
-        yamNetGateEnabledFlow = settings.yamNetGateEnabled,
-        writeYamNetGateEnabled = { settings.setYamNetGateEnabled(it) },
         birdNetMetaEnabledFlow = settings.birdNetMetaEnabled,
         writeBirdNetMetaEnabled = { settings.setBirdNetMetaEnabled(it) },
         allowDeleteUploadedFlow = settings.allowDeleteUploaded,
@@ -140,17 +136,15 @@ class SettingsViewModel(
         scope.launch {
             combine(
                 minWindowsFlow,
-                yamNetGateEnabledFlow,
                 birdNetMetaEnabledFlow,
                 allowDeleteUploadedFlow,
                 themeModeFlow,
-            ) { minWin, yamNet, birdNetMeta, allowDelete, theme ->
-                Partial2(minWin, yamNet, birdNetMeta, allowDelete, theme)
+            ) { minWin, birdNetMeta, allowDelete, theme ->
+                Partial2(minWin, birdNetMeta, allowDelete, theme)
             }.collect { p2 ->
                 _state.update { s ->
                     s.copy(
                         minWindows = p2.minWin,
-                        yamNetGateEnabled = p2.yamNet,
                         birdNetMetaEnabled = p2.birdNetMeta,
                         allowDeleteUploaded = p2.allowDelete,
                         themeMode = p2.theme,
@@ -240,7 +234,6 @@ class SettingsViewModel(
     fun setRegionalFilterEnabled(v: Boolean) { scope.launch { writeRegionalFilterEnabled(v) } }
     fun setRegionRadiusKm(v: Int) { scope.launch { writeRegionRadiusKm(v) } }
     fun setMinWindows(v: Int) { scope.launch { writeMinWindows(v) } }
-    fun setYamNetGateEnabled(v: Boolean) { scope.launch { writeYamNetGateEnabled(v) } }
     fun setBirdNetMetaEnabled(v: Boolean) { scope.launch { writeBirdNetMetaEnabled(v) } }
     fun setAllowDeleteUploaded(v: Boolean) { scope.launch { writeAllowDeleteUploaded(v) } }
     fun setThemeMode(v: ThemeMode) { scope.launch { writeThemeMode(v) } }
@@ -266,7 +259,6 @@ private data class Partial1(
 
 private data class Partial2(
     val minWin: Int,
-    val yamNet: Boolean,
     val birdNetMeta: Boolean,
     val allowDelete: Boolean,
     val theme: ThemeMode,

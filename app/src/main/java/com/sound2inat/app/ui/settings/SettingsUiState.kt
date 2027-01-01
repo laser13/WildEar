@@ -31,7 +31,6 @@ data class SettingsUiState(
     val regionRadiusKm: Int = 200,
     val minWindows: Int = 2,
     val audioSourceRaw: Boolean = false,
-    val yamNetGateEnabled: Boolean = false,
     val birdNetMetaEnabled: Boolean = true,
     val allowDeleteUploaded: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,

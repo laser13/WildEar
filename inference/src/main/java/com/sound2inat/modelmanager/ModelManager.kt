@@ -106,7 +106,7 @@ open class ModelManager(
                 emit(ModelInstallState.Failed(t.message ?: t::class.simpleName.orEmpty()))
             }
         }
-        // Auto-install hidden companion models (e.g. YAMNet) AFTER releasing the outer mutex.
+        // Auto-install hidden companion models (e.g. the geomodel) AFTER releasing the outer mutex.
         // Each companion uses its own per-id mutex (different id), so we don't hold the
         // descriptor's lock during ~7-10 s companion downloads — UX stays responsive.
         if (installedNow && !descriptor.hidden) {
@@ -124,7 +124,7 @@ open class ModelManager(
     }
 
     /**
-     * Installs missing hidden companions (YAMNet, geomodel) when any [visible] model is
+     * Installs missing hidden companions (e.g. the geomodel) when any [visible] model is
      * already installed. Run at app start: the install-time companion pass is skipped
      * when that download failed or the screen that started it was closed.
      */

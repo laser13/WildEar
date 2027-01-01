@@ -968,7 +968,7 @@ class ReviewViewModelTest {
                 capturedPath = audioPath
                 InferenceOutcome.Success("birdnet_v2_4", "2.4", emptyList())
             }
-            val queue = makeQueue(FakeInferenceUseCase(birdnetReanalysisJob = inference), repo)
+            val queue = makeQueue(FakeInferenceUseCase(birdnetJob = inference), repo)
             val vm = ReviewViewModel(
                 draftId = draftId,
                 repo = repo,
@@ -1267,7 +1267,7 @@ class ReviewViewModelTest {
                 PerchAnalysisOutcome.Success(listOf(perchAgg))
             }
             val repo = repo(draftDao, detectionDao)
-            val queue = makeQueue(FakeInferenceUseCase(perchReanalysisJob = perchJob), repo)
+            val queue = makeQueue(FakeInferenceUseCase(perchJob = perchJob), repo)
             val vm = ReviewViewModel(
                 draftId = draftId,
                 repo = repo,
@@ -1275,7 +1275,6 @@ class ReviewViewModelTest {
                 inference = noopInference(),
                 queue = queue,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
-                perchReanalysis = perchJob,
                 perchInstalledProbe = { true },
                 externalScope = backgroundScope,
             )
@@ -1452,25 +1451,25 @@ class ReviewViewModelTest {
         }
 
     @Test
-    fun `reanalyze BirdNET-only calls inferenceReanalysis not inference`() =
+    fun `reanalyze BirdNET-only runs BirdNET and not Perch`() =
         runTest(UnconfinedTestDispatcher()) {
             val draftId = "reanalyze_birdnet"
             val draftDao = FakeDraftDao().apply {
                 insert(draftFor(draftId, status = DraftStatus.PENDING_REVIEW))
             }
-            var gatedCalls = 0
-            var noGateCalls = 0
+            var birdnetCalls = 0
+            var perchCalls = 0
             val inference = InferenceJob { _, _, _, _, _ ->
-                gatedCalls++
+                birdnetCalls++
                 InferenceOutcome.Success("birdnet_v2_4", "2.4", emptyList())
             }
-            val inferenceReanalysis = InferenceJob { _, _, _, _, _ ->
-                noGateCalls++
-                InferenceOutcome.Success("birdnet_v2_4", "2.4", emptyList())
+            val perch = PerchAnalysisJob { _, _, _, _, _ ->
+                perchCalls++
+                PerchAnalysisOutcome.Success(emptyList())
             }
             val repo = repo(draftDao, FakeDetectionDao())
             val queue = makeQueue(
-                FakeInferenceUseCase(birdnetJob = inference, birdnetReanalysisJob = inferenceReanalysis),
+                FakeInferenceUseCase(birdnetJob = inference, perchJob = perch),
                 repo,
             )
             val vm = ReviewViewModel(
@@ -1478,43 +1477,41 @@ class ReviewViewModelTest {
                 repo = repo,
                 player = FakeAudioPlayer(),
                 inference = inference,
-                inferenceReanalysis = inferenceReanalysis,
                 queue = queue,
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 externalScope = backgroundScope,
             )
             vm.reanalyze(runBirdnet = true, runPerch = false)
-            assertThat(noGateCalls).isEqualTo(1)
-            assertThat(gatedCalls).isEqualTo(0)
+            assertThat(birdnetCalls).isEqualTo(1)
+            assertThat(perchCalls).isEqualTo(0)
         }
 
     @Test
-    fun `reanalyze Perch-only calls perchReanalysis`() =
+    fun `reanalyze Perch-only runs Perch`() =
         runTest(UnconfinedTestDispatcher()) {
             val draftId = "reanalyze_perch"
             val draftDao = FakeDraftDao().apply {
                 insert(draftFor(draftId, status = DraftStatus.PENDING_REVIEW))
             }
-            var perchReanalysisCalls = 0
-            val perchReanalysis = PerchAnalysisJob { _, _, _, _, _ ->
-                perchReanalysisCalls++
+            var perchCalls = 0
+            val perchJob = PerchAnalysisJob { _, _, _, _, _ ->
+                perchCalls++
                 PerchAnalysisOutcome.Success(emptyList())
             }
             val repo = repo(draftDao, FakeDetectionDao())
-            val queue = makeQueue(FakeInferenceUseCase(perchReanalysisJob = perchReanalysis), repo)
+            val queue = makeQueue(FakeInferenceUseCase(perchJob = perchJob), repo)
             val vm = ReviewViewModel(
                 draftId = draftId,
                 repo = repo,
                 player = FakeAudioPlayer(),
                 inference = noopInference(),
                 queue = queue,
-                perchReanalysis = perchReanalysis,
                 perchInstalledProbe = { true },
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 externalScope = backgroundScope,
             )
             vm.reanalyze(runBirdnet = false, runPerch = true)
-            assertThat(perchReanalysisCalls).isEqualTo(1)
+            assertThat(perchCalls).isEqualTo(1)
             assertThat(vm.state.value.perchProgress).isNull()
             assertThat(vm.state.value.perchError).isNull()
         }
@@ -1527,17 +1524,17 @@ class ReviewViewModelTest {
                 insert(draftFor(draftId, status = DraftStatus.PENDING_REVIEW))
             }
             val order = mutableListOf<String>()
-            val inferenceReanalysis = InferenceJob { _, _, _, _, _ ->
+            val birdnetJob = InferenceJob { _, _, _, _, _ ->
                 order += "birdnet"
                 InferenceOutcome.Success("birdnet_v2_4", "2.4", emptyList())
             }
-            val perchReanalysis = PerchAnalysisJob { _, _, _, _, _ ->
+            val perchJob = PerchAnalysisJob { _, _, _, _, _ ->
                 order += "perch"
                 PerchAnalysisOutcome.Success(emptyList())
             }
             val repo = repo(draftDao, FakeDetectionDao())
             val queue = makeQueue(
-                FakeInferenceUseCase(birdnetReanalysisJob = inferenceReanalysis, perchReanalysisJob = perchReanalysis),
+                FakeInferenceUseCase(birdnetJob = birdnetJob, perchJob = perchJob),
                 repo,
             )
             val vm = ReviewViewModel(
@@ -1546,8 +1543,6 @@ class ReviewViewModelTest {
                 player = FakeAudioPlayer(),
                 inference = noopInference(),
                 queue = queue,
-                inferenceReanalysis = inferenceReanalysis,
-                perchReanalysis = perchReanalysis,
                 perchInstalledProbe = { true },
                 ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 externalScope = backgroundScope,
@@ -1922,12 +1917,12 @@ class ReviewViewModelTest {
                 InferenceOutcome.Success("birdnet_v2_4", "2.4", emptyList())
             }
             val queue = makeQueue(
-                FakeInferenceUseCase(birdnetReanalysisJob = blockingJob),
+                FakeInferenceUseCase(birdnetJob = blockingJob),
                 repo,
             )
 
             // Occupy the worker with a different draft.
-            queue.enqueue(QueuedJob(otherId, "/tmp/other.wav", null, null, 0L, true, false, true))
+            queue.enqueue(QueuedJob(otherId, "/tmp/other.wav", null, null, 0L, true, false))
             runCurrent()
 
             val vm = ReviewViewModel(
@@ -2775,12 +2770,8 @@ private class FakeInferenceUseCase(
     birdnetJob: InferenceJob = InferenceJob { _, _, _, _, _ ->
         InferenceOutcome.Success("birdnet_v2_4", "2.4", emptyList())
     },
-    birdnetReanalysisJob: InferenceJob = birdnetJob,
     perchJob: PerchAnalysisJob = PerchAnalysisJob { _, _, _, _, _ -> PerchAnalysisOutcome.NotInstalled },
-    perchReanalysisJob: PerchAnalysisJob = perchJob,
 ) : InferenceUseCase {
     override val inference: InferenceJob = birdnetJob
-    override val inferenceReanalysis: InferenceJob = birdnetReanalysisJob
     override val perchAnalysis: PerchAnalysisJob = perchJob
-    override val perchReanalysis: PerchAnalysisJob = perchReanalysisJob
 }

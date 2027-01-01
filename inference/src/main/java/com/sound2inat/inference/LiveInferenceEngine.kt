@@ -20,7 +20,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Streaming live inference: buffers float audio blocks, slices into
  * [windowSamples]-long windows hopped by [hopSamples], optionally applies
  * HPF + [SpectralSubtractor] when [usePreprocessing] is true, then
- * [YamNetGate] + [model] per window. Emits raw [WindowPrediction] with no
+ * [model] per window. Emits raw [WindowPrediction] with no
  * confidence threshold filtering — downstream `DetectionAggregator` handles
  * thresholds.
  *
@@ -50,14 +50,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 @Suppress("VariableNaming") // backing property pattern: _predictions / _backlog
 open class LiveInferenceEngine(
     private val model: BioacousticModel,
-    private val yamNetGate: YamNetGate?,
     private val spectralSubtractor: SpectralSubtractor?,
     private val sampleRateHz: Int = AudioConstants.BIRDNET_SAMPLE_RATE_HZ,
     private val windowSamples: Int = sampleRateHz * 3,
     private val hopSamples: Int = sampleRateHz * 3 / 2,
     /**
      * When true, apply high-pass filter + spectral subtraction before
-     * passing audio to the gate and model. Defaults to false (raw-first).
+     * passing audio to the model. Defaults to false (raw-first).
      */
     val usePreprocessing: Boolean = false,
     private val queueCapacity: Int = 8,
@@ -207,7 +206,6 @@ open class LiveInferenceEngine(
             samples = highPassFilter(samples, sampleRateHz)
             spectralSubtractor?.let { samples = it.process(samples) }
         }
-        val gateResult = yamNetGate?.classify(samples, sampleRateHz) // null = fail-open → PASS
         val preds = model.predict(
             pcmFloat32 = samples,
             sampleRateHz = sampleRateHz,
@@ -217,10 +215,6 @@ open class LiveInferenceEngine(
             windowStartMs = w.startMs,
             windowEndMs = w.endMs,
         )
-        // Gate is soft: DOWNRANK only suppresses when no species has high confidence.
-        // null (fail-open) or PASS always emits; DOWNRANK is overridden when at least
-        // one prediction clears GATE_HIGH_CONFIDENCE_OVERRIDE.
-        if (gateResult.suppressesPredictions(preds)) return
         for (p in preds) _predictions.tryEmit(p)
     }
 
@@ -248,7 +242,7 @@ open class LiveInferenceEngine(
 /**
  * Factory for creating [LiveInferenceEngine] instances bound to a recording's
  * sample rate. Hilt provides this so the VM doesn't need direct access to all
- * dependencies (BioacousticModels, YamNetGate). Test bindings can return null
+ * dependencies (BioacousticModels). Test bindings can return null
  * to fall back to the offline inference pipeline.
  *
  * `create` is suspend and may return null when the BirdNET model is not
