@@ -95,8 +95,9 @@ internal class MainTabsState(val pager: PagerState, private val lastHinted: Muta
     val buttonLift: Dp
         get() = when {
             isMenuOpen -> MENU_LABEL_HEIGHT
-            hinted == MainTab.entries.last() -> HINT_LABEL_HEIGHT
-            else -> 0.dp
+            // The buttons reach over every label but the first.
+            hinted == null || hinted == MainTab.entries.first() -> 0.dp
+            else -> HINT_LABEL_HEIGHT
         }
 
     fun labelHeight(tab: MainTab): Dp = when {
@@ -303,7 +304,7 @@ private val FADE_HEIGHT = 32.dp
 private const val FADE_ALPHA = 0.85f
 
 /** The capture buttons with their margins. */
-private val BUTTONS_CLEARANCE = 72.dp
+private val BUTTONS_CLEARANCE = RECORD_BUTTON_SIZE + 32.dp
 private val HINT_LABEL_HEIGHT = 34.dp
 private val MENU_LABEL_HEIGHT = 48.dp
 private val LABEL_CORNER = 12.dp

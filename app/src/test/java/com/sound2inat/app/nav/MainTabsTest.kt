@@ -244,6 +244,22 @@ class MainTabsTest {
         assertThat((bottomPadding - without).value).isWithin(0.1f).of(48f)
     }
 
+    @Test
+    fun `capture buttons move out of the way of a label under them`() {
+        assertThat(tabs.hinted).isEqualTo(MainTab.RECORDINGS)
+        assertThat(tabs.buttonLift).isEqualTo(0.dp)
+
+        for (tab in listOf(MainTab.PHOTOS, MainTab.NEARBY)) {
+            compose.runOnIdle { tabs.openUnseen(tab) }
+            advance(300)
+            assertThat(tabs.hinted).isEqualTo(tab)
+            assertThat(tabs.buttonLift).isGreaterThan(0.dp)
+        }
+
+        advance(2_000)
+        assertThat(tabs.buttonLift).isEqualTo(0.dp)
+    }
+
     private fun showSystemButtons() {
         compose.runOnUiThread {
             val insets = WindowInsetsCompat.Builder()
