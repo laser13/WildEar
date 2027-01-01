@@ -114,8 +114,6 @@ class ReviewViewModel(
     private val perchAnalysis: PerchAnalysisJob = PerchAnalysisJob { _, _, _, _, _ ->
         PerchAnalysisOutcome.NotInstalled
     },
-    private val inferenceReanalysis: InferenceJob = inference,
-    private val perchReanalysis: PerchAnalysisJob = perchAnalysis,
     /**
      * Returns true if the Perch model is installed (Ready) right now. Queried
      * once on init and after every successful Perch run; the UI gates the
@@ -484,7 +482,6 @@ class ReviewViewModel(
                     recordedAt = recordedAt,
                     runBirdnet = true,
                     runPerch = false,
-                    skipYamNetGate = false,
                 )
             )
         }
@@ -648,9 +645,7 @@ class ReviewViewModel(
     }
 
     /**
-     * User-triggered re-analysis. Skips the YAMNet gate (the gate adds overhead
-     * without skipping model inference — see InferenceRunner). Runs the selected
-     * models sequentially: BirdNET first (if [runBirdnet]), then Perch (if [runPerch]).
+     * User-triggered re-analysis. Runs the selected models sequentially: BirdNET first (if [runBirdnet]), then Perch (if [runPerch]).
      * No-op when either progress field is already active.
      */
     fun reanalyze(runBirdnet: Boolean, runPerch: Boolean) {
@@ -676,7 +671,6 @@ class ReviewViewModel(
                     recordedAt = s.recordedAtUtcMs,
                     runBirdnet = runBirdnet,
                     runPerch = runPerch,
-                    skipYamNetGate = true,
                 )
             )
         }
@@ -1446,8 +1440,6 @@ class ReviewViewModelFactory @Inject constructor(
         },
         photoFetcher = { name -> inatClient.fetchTaxonPhotoUrl(name) },
         perchAnalysis = inferenceUseCase.perchAnalysis,
-        inferenceReanalysis = inferenceUseCase.inferenceReanalysis,
-        perchReanalysis = inferenceUseCase.perchReanalysis,
         perchInstalledProbe = {
             modelManager.stateFor(com.sound2inat.modelmanager.PerchV2.descriptor) is
             ModelInstallState.Ready

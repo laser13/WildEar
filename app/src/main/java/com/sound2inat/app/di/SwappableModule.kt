@@ -12,8 +12,6 @@ import com.sound2inat.inference.InterpreterFactory
 import com.sound2inat.inference.LiveInferenceEngine
 import com.sound2inat.inference.LiveInferenceEngineFactory
 import com.sound2inat.inference.PerchTfliteModel
-import com.sound2inat.inference.YamNetGate
-import com.sound2inat.inference.YamNetTfliteGate
 import com.sound2inat.location.FusedLocationProvider
 import com.sound2inat.location.LocationProvider
 import com.sound2inat.modelmanager.BirdNetGeoV3
@@ -21,7 +19,6 @@ import com.sound2inat.modelmanager.KnownModels
 import com.sound2inat.modelmanager.ModelDescriptor
 import com.sound2inat.modelmanager.ModelIds
 import com.sound2inat.modelmanager.ModelManager
-import com.sound2inat.modelmanager.YamNetV1
 import com.sound2inat.recorder.AndroidAudioRecordSource
 import com.sound2inat.recorder.AudioRecordSource
 import com.sound2inat.recorder.DefaultRecorder
@@ -54,23 +51,13 @@ object SwappableModule {
     ): ModelManager = ModelManager(
         ctx.filesDir,
         http,
-        hiddenDescriptors = listOf(YamNetV1.descriptor, BirdNetGeoV3.descriptor),
+        hiddenDescriptors = listOf(BirdNetGeoV3.descriptor),
     ).also { mm ->
         applicationScope.launch(Dispatchers.IO) {
-            mm.removeObsolete(ModelIds.LEGACY_BIRDNET_IDS)
+            mm.removeObsolete(ModelIds.OBSOLETE_IDS)
             mm.ensureHiddenInstalled(KnownModels)
         }
     }
-
-    /**
-     * YAMNet biological gate. Returned as nullable so [TestSwappableModule]
-     * can override with `null` to bypass YAMNet inference in instrumented tests.
-     */
-    @Provides @Singleton
-    fun provideYamNetGate(
-        factory: InterpreterFactory,
-        manager: ModelManager,
-    ): YamNetGate? = YamNetTfliteGate(factory, manager)
 
     /**
      * BirdNET Geomodel V3 (area/week range filter). Returned as nullable so test modules
@@ -121,14 +108,12 @@ object SwappableModule {
         descriptors: List<@JvmSuppressWildcards ModelDescriptor>,
         modelManager: ModelManager,
         settings: Settings,
-        yamNetGate: YamNetGate?,
         birdNetMeta: BirdNetGeoModel?,
     ): InferenceUseCase = DefaultInferenceUseCase(
         models = bioModels,
         descriptors = descriptors,
         modelManager = modelManager,
         settings = SettingsInferenceAdapter(settings),
-        yamNetGate = yamNetGate,
         birdNetMeta = birdNetMeta,
     )
 
@@ -144,9 +129,7 @@ object SwappableModule {
     @Provides
     fun provideLiveInferenceEngineFactory(
         bioModels: List<@JvmSuppressWildcards BioacousticModel>,
-        yamGate: YamNetGate?,
         modelManager: ModelManager,
-        settings: Settings,
     ): LiveInferenceEngineFactory? = LiveInferenceEngineFactory { sampleRateHz ->
         val birdnet = bioModels.firstOrNull { it.modelId == ModelIds.BIRDNET }
             ?: return@LiveInferenceEngineFactory null
@@ -155,10 +138,8 @@ object SwappableModule {
             ?: return@LiveInferenceEngineFactory null
         runCatching { birdnet.load(ready.modelFile, ready.labelsFile) }
             .getOrElse { return@LiveInferenceEngineFactory null }
-        val gate = if (settings.yamNetGateEnabled.first()) yamGate else null
         LiveInferenceEngine(
             model = birdnet,
-            yamNetGate = gate,
             spectralSubtractor = null,
             sampleRateHz = sampleRateHz,
             usePreprocessing = false,

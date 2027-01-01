@@ -9,5 +9,5 @@ object ModelIds {
     const val LEGACY_BIRDNET = "birdnet_v2_4"
 
     /** Model files of these ids are deleted on start. */
-    val LEGACY_BIRDNET_IDS = listOf(LEGACY_BIRDNET, "birdnet_v2_4_meta")
+    val OBSOLETE_IDS = listOf(LEGACY_BIRDNET, "birdnet_v2_4_meta", "yamnet_v1")
 }

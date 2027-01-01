@@ -481,7 +481,6 @@ private object StubBioModel : BioacousticModel {
 
 private class FakeLiveEngine : LiveInferenceEngine(
     model = StubBioModel,
-    yamNetGate = null,
     spectralSubtractor = null,
     sampleRateHz = 48_000,
 ) {

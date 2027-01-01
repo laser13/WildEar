@@ -9,7 +9,6 @@ import com.sound2inat.inference.DefaultInferenceUseCase
 import com.sound2inat.inference.InferenceUseCase
 import com.sound2inat.inference.LiveInferenceEngineFactory
 import com.sound2inat.inference.WindowPrediction
-import com.sound2inat.inference.YamNetGate
 import com.sound2inat.location.Fix
 import com.sound2inat.location.LocationProvider
 import com.sound2inat.modelmanager.BirdNetV3
@@ -66,10 +65,6 @@ object TestSwappableModule {
     fun provideModelManager(http: OkHttpClient): ModelManager =
         FakeModelManager(File("/dev/null"), http)
 
-    /** Bypass YAMNet in e2e tests — InferenceRunner sees null and never calls the gate. */
-    @Provides @Singleton
-    fun provideYamNetGate(): YamNetGate? = null
-
     /** Bypass BirdNET regional priors in e2e tests — ProductionInferenceJob skips rescaling. */
     @Provides @Singleton
     fun provideBirdNetMeta(): BirdNetGeoModel? = null
@@ -87,7 +82,7 @@ object TestSwappableModule {
      * a canned-outcome stub. The swap point exists so instrumented tests exercise the real
      * priors-application + aggregation + region-filter logic with deterministic inputs:
      * [FakeBioacousticModel] returns fixed predictions, [FakeModelManager] always reports
-     * Ready, and YAMNet/BirdNET-Meta are both null so the pipeline is gate-free.
+     * Ready, and BirdNET-Meta is null so no regional priors apply.
      *
      * This is an intentional integration-test choice — do not replace with a lambda stub
      * unless no test in this suite depends on aggregation or confidence filtering behaviour.
@@ -99,14 +94,12 @@ object TestSwappableModule {
         descriptors: List<@JvmSuppressWildcards ModelDescriptor>,
         modelManager: ModelManager,
         settings: Settings,
-        yamNetGate: YamNetGate?,
         birdNetMeta: BirdNetGeoModel?,
     ): InferenceUseCase = DefaultInferenceUseCase(
         models = bioModels,
         descriptors = descriptors,
         modelManager = modelManager,
         settings = SettingsInferenceAdapter(settings),
-        yamNetGate = yamNetGate,
         birdNetMeta = birdNetMeta,
     )
 }

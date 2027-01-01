@@ -141,8 +141,6 @@
     <string name="sheet_label_birdnet">BirdNET</string>
     <string name="sheet_label_perch">Perch</string>
     <string name="sheet_label_confidence">Confidence</string>
-    <string name="sheet_label_yamnet_gate">YAMNet gate</string>
-    <string name="sheet_yamnet_na">N/A</string>
     <string name="sheet_inat_section">iNaturalist</string>
     <string name="sheet_awaiting_ids">Awaiting IDs</string>
     <string name="sheet_label_status">Status</string>
@@ -187,7 +185,6 @@
     <string name="label_audio_source_raw">Raw audio source</string>
     <string name="label_audio_source_raw_sub">Skips AGC and noise suppression</string>
     <!-- Noise reduction / gate toggles -->
-    <string name="label_yamnet_gate">YAMNet biological gate</string>
     <!-- iNaturalist section. %1$s = username -->
     <string name="inat_logged_in_as">Logged in as %1$s</string>
     <string name="inat_token_info">The app refreshes its API token automatically while your iNat session stays valid. Sign out to clear stored credentials.</string>

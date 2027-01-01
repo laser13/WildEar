@@ -42,8 +42,6 @@ data class QueuedJob(
     val recordedAt: Long,
     val runBirdnet: Boolean,
     val runPerch: Boolean,
-    /** true = use inferenceReanalysis (no YAMNet gate); false = use inference (with gate). */
-    val skipYamNetGate: Boolean,
     /**
      * Unique identity assigned by [InferenceQueue.enqueue]. Default 0 for test helpers that
      * build [QueuedJob] directly; the real value is always overwritten inside [enqueue] before
@@ -151,12 +149,6 @@ class InferenceQueue @Inject constructor(
     }
 
     private suspend fun runJob(job: QueuedJob) {
-        val inferenceJob = if (job.skipYamNetGate) {
-            inferenceUseCase.inferenceReanalysis
-        } else {
-            inferenceUseCase.inference
-        }
-
         // Collect failure messages without writing to _failedJobs mid-run.
         // Writing immediately would cause the UI to show Failed while a subsequent step (Perch)
         // is still in-flight. Instead we accumulate the first failure and emit it only once, at
@@ -170,7 +162,7 @@ class InferenceQueue @Inject constructor(
         var pendingFailure: JobStatus.Failed? = null
 
         if (job.runBirdnet) {
-            val outcome = inferenceJob.run(job.audioPath, job.lat, job.lon, job.recordedAt) { p ->
+            val outcome = inferenceUseCase.inference.run(job.audioPath, job.lat, job.lon, job.recordedAt) { p ->
                 _runningStatus.value = JobStatus.Running(birdnetProgress = p, perchProgress = null)
             }
             when (outcome) {
@@ -190,13 +182,8 @@ class InferenceQueue @Inject constructor(
         // Note: if BirdNET succeeded and Perch fails below, BirdNET results are already persisted.
         // The VM will see a Failed status for the draft but Room will show the BirdNET detections.
         if (job.runPerch) {
-            val perchJob = if (job.skipYamNetGate) {
-                inferenceUseCase.perchReanalysis
-            } else {
-                inferenceUseCase.perchAnalysis
-            }
             _runningStatus.value = JobStatus.Running(birdnetProgress = null, perchProgress = 0f)
-            val outcome = perchJob.run(job.audioPath, job.lat, job.lon, job.recordedAt) { p ->
+            val outcome = inferenceUseCase.perchAnalysis.run(job.audioPath, job.lat, job.lon, job.recordedAt) { p ->
                 _runningStatus.value = JobStatus.Running(birdnetProgress = null, perchProgress = p)
             }
             when (outcome) {

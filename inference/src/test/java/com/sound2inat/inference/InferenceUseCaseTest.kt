@@ -28,12 +28,10 @@ class InferenceUseCaseTest {
     private fun fakeSettings(
         minConf: Float = 0.10f,
         minWindows: Int = 1,
-        yamNetEnabled: Boolean = false,
         birdNetMetaEnabled: Boolean = false,
     ): InferenceSettings = object : InferenceSettings {
         override val minConfidenceDisplay = flowOf(minConf)
         override val minWindows = flowOf(minWindows)
-        override val yamNetGateEnabled = flowOf(yamNetEnabled)
         override val birdNetMetaEnabled = flowOf(birdNetMetaEnabled)
         override val lastKnownLat = flowOf<Double?>(null)
         override val lastKnownLon = flowOf<Double?>(null)
@@ -102,7 +100,6 @@ class InferenceUseCaseTest {
         descriptors = listOf(descriptor),
         modelManager = modelManager,
         settings = settings,
-        yamNetGate = null,
         birdNetMeta = null,
     )
 
@@ -176,7 +173,6 @@ class InferenceUseCaseTest {
             descriptors = listOf(descriptor),
             modelManager = notInstalledManager,
             settings = settings,
-            yamNetGate = null,
             birdNetMeta = null,
         )
 
@@ -283,7 +279,6 @@ class InferenceUseCaseTest {
             models = listOf(root),
             modelManager = fakeModelManager(modelFile, labelsFile),
             settings = fakeSettings(),
-            yamNetGate = null,
             parallelism = 2, // fails to compile until parameter exists
         )
 
@@ -376,7 +371,6 @@ class InferenceUseCaseTest {
             models = listOf(root),
             modelManager = fakeModelManager(modelFile, labelsFile),
             settings = fakeSettings(),
-            yamNetGate = null,
             parallelism = 2,
         )
 
@@ -430,7 +424,6 @@ class InferenceUseCaseTest {
             models = listOf(perch),
             modelManager = fakeModelManager(modelFile, labelsFile),
             settings = fakeSettings(),
-            yamNetGate = null,
             geoPriors = { _, _, _ -> mapOf("Parus major" to 1f, "Strix varia" to 0f) },
         )
 

@@ -18,18 +18,12 @@ import java.io.File
  */
 interface InferenceUseCase {
     val inference: InferenceJob
-
-    /** YAMNet gate always disabled — use for user-triggered re-analysis. */
-    val inferenceReanalysis: InferenceJob
     val perchAnalysis: PerchAnalysisJob
-
-    /** YAMNet gate always disabled — use for user-triggered re-analysis. */
-    val perchReanalysis: PerchAnalysisJob
 }
 
 /**
- * Production wiring. Holds factory-style references to the model list, manager
- * and gates; per-run state lives on the stack inside [InferenceJob.run] /
+ * Production wiring. Holds factory-style references to the model list and
+ * manager; per-run state lives on the stack inside [InferenceJob.run] /
  * [PerchAnalysisJob.run] so a single instance is safe to share across drafts.
  */
 class DefaultInferenceUseCase(
@@ -37,7 +31,6 @@ class DefaultInferenceUseCase(
     private val descriptors: List<ModelDescriptor>,
     private val modelManager: ModelManager,
     private val settings: InferenceSettings,
-    private val yamNetGate: YamNetGate?,
     private val birdNetMeta: BirdNetGeoModel?,
 ) : InferenceUseCase {
 
@@ -49,16 +42,6 @@ class DefaultInferenceUseCase(
         descriptors = descriptors,
         modelManager = modelManager,
         settings = settings,
-        yamNetGate = yamNetGate,
-        birdNetMeta = birdNetMeta,
-    )
-
-    override val inferenceReanalysis: InferenceJob = ProductionInferenceJob(
-        models = birdNetModels,
-        descriptors = descriptors,
-        modelManager = modelManager,
-        settings = settings,
-        yamNetGate = null,
         birdNetMeta = birdNetMeta,
     )
 
@@ -68,15 +51,6 @@ class DefaultInferenceUseCase(
         models = models,
         modelManager = modelManager,
         settings = settings,
-        yamNetGate = yamNetGate,
-        geoPriors = geoPriors::forRecording,
-    )
-
-    override val perchReanalysis: PerchAnalysisJob = ProductionPerchAnalysisJob(
-        models = models,
-        modelManager = modelManager,
-        settings = settings,
-        yamNetGate = null,
         geoPriors = geoPriors::forRecording,
     )
 }
@@ -92,7 +66,6 @@ internal class ProductionInferenceJob(
     private val descriptors: List<ModelDescriptor>,
     private val modelManager: ModelManager,
     private val settings: InferenceSettings,
-    private val yamNetGate: YamNetGate?,
     birdNetMeta: BirdNetGeoModel?,
 ) : InferenceJob {
 
@@ -119,8 +92,6 @@ internal class ProductionInferenceJob(
         }
         val minConf = settings.minConfidenceDisplay.first()
         val minWin = settings.minWindows.first()
-        val yamNetEnabled = settings.yamNetGateEnabled.first()
-        val activeGate = if (yamNetEnabled) yamNetGate else null
         val aggregator = DetectionAggregator(minConfidence = minConf, minWindows = minWin)
         // Compute BirdNET location/time priors once per run; null when the meta
         // model isn't installed, the user disabled it in Settings, or coords
@@ -145,10 +116,7 @@ internal class ProductionInferenceJob(
                 )
                 val modelStartMs = System.currentTimeMillis()
                 model.load(state.modelFile, state.labelsFile)
-                val runner = InferenceRunner(
-                    listOf(model),
-                    yamNetGate = activeGate,
-                )
+                val runner = InferenceRunner(listOf(model))
                 val perModel = coroutineScope {
                     val collector = launch {
                         runner.progress.collect { p ->
@@ -233,9 +201,6 @@ internal class ProductionPerchAnalysisJob(
     private val models: List<BioacousticModel>,
     private val modelManager: ModelManager,
     private val settings: InferenceSettings,
-    private val yamNetGate: YamNetGate?,
-    /** When true, YAMNet gate is always active and skips predict on DOWNRANK (hard pre-filter). */
-    private val hardGate: Boolean = false,
     private val parallelism: Int = 1,
     private val geoPriors: (suspend (Double?, Double?, Long) -> Map<String, Float>?)? = null,
 ) : PerchAnalysisJob {
@@ -269,12 +234,7 @@ internal class ProductionPerchAnalysisJob(
                 loaded.forEach { runCatching { it.close() } }
                 throw t
             }
-            val gate = if (hardGate || settings.yamNetGateEnabled.first()) yamNetGate else null
-            val runner = InferenceRunner(
-                models = loaded,
-                yamNetGate = gate,
-                hardGate = hardGate,
-            )
+            val runner = InferenceRunner(models = loaded)
             val preds = coroutineScope {
                 val collector = launch {
                     runner.progress.collect { p -> onProgress(p) }

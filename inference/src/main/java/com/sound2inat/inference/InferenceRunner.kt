@@ -12,8 +12,8 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Slices a mono 16-bit WAV into fixed windows hopped by [hopSeconds], optionally
- * applies a YAMNet biological gate, and calls each model per window that passes the gate.
+ * Slices a mono 16-bit WAV into fixed windows hopped by [hopSeconds]
+ * and calls each model per window.
  *
  * Sequential path ([models].size == 1): one [WavWindowReader] streams windows on demand.
  * Parallel path ([models].size > 1): each model opens its OWN [WavWindowReader] (separate
@@ -34,13 +34,6 @@ import java.util.concurrent.atomic.AtomicInteger
 class InferenceRunner(
     private val models: List<BioacousticModel>,
     private val hopSeconds: Float = 1f,
-    private val yamNetGate: YamNetGate? = null,
-    /**
-     * When true, a DOWNRANK gate decision skips [BioacousticModel.predict] entirely.
-     * When false (default), DOWNRANK is a soft post-filter that drops results only
-     * when no prediction exceeds [GATE_HIGH_CONFIDENCE_OVERRIDE].
-     */
-    val hardGate: Boolean = false,
 ) {
     init { require(models.isNotEmpty()) { "models must not be empty" } }
 
@@ -69,11 +62,6 @@ class InferenceRunner(
 
         if (plan.frames == 0) {
             models.forEach { runCatching { it.close() } }
-            runCatching { yamNetGate?.close() }
-                .onFailure { e ->
-                    if (e is kotlinx.coroutines.CancellationException) throw e
-                    Log.w("InferenceRunner", "yamNetGate.close() threw", e)
-                }
             _progress.value = 1f
             return emptyList()
         }
@@ -140,11 +128,6 @@ class InferenceRunner(
         } finally {
             model.close()
         }
-        runCatching { yamNetGate?.close() }
-            .onFailure { e ->
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                Log.w("InferenceRunner", "yamNetGate.close() threw", e)
-            }
         Log.d(
             "InferenceTiming",
             "${model.modelId}: loop done — ${plan.frames} windows in " +
@@ -170,11 +153,6 @@ class InferenceRunner(
         for (f in 0 until plan.frames) {
             val s = f * plan.hop
             val window = readResampledWindow(reader, ratio, s, plan.win)
-            val gateResult = yamNetGate?.classify(window, targetRate)
-            if (hardGate && gateResult?.recommendation == GateRecommendation.DOWNRANK) {
-                _progress.value = (f + 1).toFloat() / plan.frames
-                continue
-            }
             val startMs = (s.toLong() * MS_PER_SECOND_LONG) / targetRate
             val endMs = ((s + plan.win).toLong() * MS_PER_SECOND_LONG) / targetRate
             val predictions = model.predict(
@@ -196,7 +174,6 @@ class InferenceRunner(
                 )
                 batchStart = now
             }
-            if (!hardGate && gateResult.suppressesPredictions(predictions)) continue
             out += predictions
         }
     }
@@ -232,11 +209,6 @@ class InferenceRunner(
             }.awaitAll()
         }
         _progress.value = 1f
-        runCatching { yamNetGate?.close() }
-            .onFailure { e ->
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                Log.w("InferenceRunner", "yamNetGate.close() threw", e)
-            }
         return results.flatten().sortedBy { it.startMs }
     }
 
@@ -288,12 +260,6 @@ class InferenceRunner(
         for (f in chunkStart until chunkEnd) {
             val s = f * plan.hop
             val window = readResampledWindow(reader, ratio, s, plan.win)
-            val gateResult = yamNetGate?.classify(window, targetRate)
-            if (hardGate && gateResult?.recommendation == GateRecommendation.DOWNRANK) {
-                val newProgress = counter.incrementAndGet().toFloat() / plan.frames
-                _progress.update { maxOf(it, newProgress) }
-                continue
-            }
             val startMs = (s.toLong() * MS_PER_SECOND_LONG) / targetRate
             val endMs = ((s + plan.win).toLong() * MS_PER_SECOND_LONG) / targetRate
             val predictions = model.predict(
@@ -307,7 +273,6 @@ class InferenceRunner(
             )
             val newProgress = counter.incrementAndGet().toFloat() / plan.frames
             _progress.update { maxOf(it, newProgress) }
-            if (!hardGate && gateResult.suppressesPredictions(predictions)) continue
             chunkOut += predictions
         }
     }

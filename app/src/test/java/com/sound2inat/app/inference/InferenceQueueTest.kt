@@ -57,14 +57,10 @@ class InferenceQueueTest {
 
     private fun useCase(
         birdnet: InferenceJob = noopJob(),
-        birdnetReanalysis: InferenceJob = birdnet,
         perch: PerchAnalysisJob = PerchAnalysisJob { _, _, _, _, _ -> PerchAnalysisOutcome.NotInstalled },
-        perchReanalysis: PerchAnalysisJob = perch,
     ): InferenceUseCase = object : InferenceUseCase {
         override val inference = birdnet
-        override val inferenceReanalysis = birdnetReanalysis
         override val perchAnalysis = perch
-        override val perchReanalysis = perchReanalysis
     }
 
     private fun noopJob(): InferenceJob = InferenceJob { _, _, _, _, _ ->
@@ -73,7 +69,6 @@ class InferenceQueueTest {
 
     private fun job(
         draftId: String,
-        skipGate: Boolean = true,
         runBirdnet: Boolean = true,
         runPerch: Boolean = false,
     ) = QueuedJob(
@@ -84,7 +79,6 @@ class InferenceQueueTest {
         recordedAt = 0L,
         runBirdnet = runBirdnet,
         runPerch = runPerch,
-        skipYamNetGate = skipGate,
     )
 
     @Test
@@ -158,33 +152,6 @@ class InferenceQueueTest {
 
         assertThat(d2Ran).isFalse()
         assertThat(queue.status.value).doesNotContainKey("d2")
-    }
-
-    @Test
-    fun `skipYamNetGate=false uses inference, true uses inferenceReanalysis`() = runTest {
-        var gatedCalls = 0
-        var noGateCalls = 0
-        val queue = InferenceQueue(
-            backgroundScope,
-            useCase(
-                birdnet = InferenceJob { _, _, _, _, _ ->
-                    gatedCalls++
-                    InferenceOutcome.Success("b", "1", emptyList())
-                },
-                birdnetReanalysis = InferenceJob { _, _, _, _, _ ->
-                    noGateCalls++
-                    InferenceOutcome.Success("b", "1", emptyList())
-                },
-            ),
-            repo(),
-        )
-
-        queue.enqueue(job("d1", skipGate = false))
-        queue.enqueue(job("d2", skipGate = true))
-        runCurrent()
-
-        assertThat(gatedCalls).isEqualTo(1)
-        assertThat(noGateCalls).isEqualTo(1)
     }
 
     @Test
@@ -575,7 +542,6 @@ class InferenceQueueTest {
                 recordedAt = 0L,
                 runBirdnet = true,
                 runPerch = false,
-                skipYamNetGate = true,
             ),
         )
         runCurrent()
@@ -648,7 +614,6 @@ class InferenceQueueTest {
                 recordedAt = 0L,
                 runBirdnet = true,
                 runPerch = false,
-                skipYamNetGate = true,
             ),
         )
         runCurrent()

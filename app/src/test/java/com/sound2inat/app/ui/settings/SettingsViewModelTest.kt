@@ -83,8 +83,6 @@ class SettingsViewModelTest {
             writeRegionRadiusKm = {},
             minWindowsFlow = MutableStateFlow(2),
             writeMinWindows = {},
-            yamNetGateEnabledFlow = MutableStateFlow(true),
-            writeYamNetGateEnabled = {},
             birdNetMetaEnabledFlow = MutableStateFlow(true),
             writeBirdNetMetaEnabled = {},
             allowDeleteUploadedFlow = MutableStateFlow(false),
@@ -175,24 +173,6 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `setYamNetGateEnabled propagates via setter`() = runTest(UnconfinedTestDispatcher()) {
-        val captured = mutableListOf<Boolean>()
-        val flow = MutableStateFlow(true)
-        val vm = build(
-            initial = ModelInstallState.NotInstalled,
-            yamNetGateEnabledFlow = flow,
-            writeYamNetGateEnabled = {
-                captured += it
-                flow.value = it
-            },
-            scope = backgroundScope,
-        )
-        vm.setYamNetGateEnabled(false)
-        assertThat(captured).containsExactly(false)
-        assertThat(vm.state.value.yamNetGateEnabled).isFalse()
-    }
-
-    @Test
     fun `setBirdNetMetaEnabled propagates via setter`() = runTest(UnconfinedTestDispatcher()) {
         val captured = mutableListOf<Boolean>()
         val flow = MutableStateFlow(true)
@@ -219,8 +199,6 @@ class SettingsViewModelTest {
         writeRegionRadiusKm: suspend (Int) -> Unit = {},
         minWindowsFlow: MutableStateFlow<Int> = MutableStateFlow(2),
         writeMinWindows: suspend (Int) -> Unit = {},
-        yamNetGateEnabledFlow: MutableStateFlow<Boolean> = MutableStateFlow(true),
-        writeYamNetGateEnabled: suspend (Boolean) -> Unit = {},
         birdNetMetaEnabledFlow: MutableStateFlow<Boolean> = MutableStateFlow(true),
         writeBirdNetMetaEnabled: suspend (Boolean) -> Unit = {},
         speciesLayoutFlow: MutableStateFlow<SpeciesLayout> = MutableStateFlow(SpeciesLayout.COMPACT),
@@ -243,8 +221,6 @@ class SettingsViewModelTest {
         writeRegionRadiusKm = writeRegionRadiusKm,
         minWindowsFlow = minWindowsFlow,
         writeMinWindows = writeMinWindows,
-        yamNetGateEnabledFlow = yamNetGateEnabledFlow,
-        writeYamNetGateEnabled = writeYamNetGateEnabled,
         birdNetMetaEnabledFlow = birdNetMetaEnabledFlow,
         writeBirdNetMetaEnabled = writeBirdNetMetaEnabled,
         allowDeleteUploadedFlow = MutableStateFlow(false),
