@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -25,28 +26,37 @@ import com.sound2inat.app.ui.settings.SettingsScreen
 internal fun Sound2iNatNavHost(
     nav: NavHostController,
     tabs: MainTabsState,
+    isOnTabs: Boolean,
     padding: PaddingValues,
 ) {
+    // The tabs run under the system navigation bar; every other screen stops above it.
+    val hostPadding = PaddingValues(
+        top = padding.calculateTopPadding(),
+        bottom = if (isOnTabs) 0.dp else padding.calculateBottomPadding(),
+    )
     NavHost(
         navController = nav,
         startDestination = Routes.HOME,
         modifier = Modifier
-            .padding(padding)
-            .consumeWindowInsets(padding),
+            .padding(hostPadding)
+            .consumeWindowInsets(hostPadding),
     ) {
         composable(Routes.HOME) {
-            TabPager(tabs) { tab, isOpen ->
+            TabPager(tabs) { tab, isOpen, bottomPadding ->
                 when (tab) {
                     MainTab.RECORDINGS -> HomeScreen(
+                        bottomPadding = bottomPadding,
                         onOpenDraft = { id -> nav.navigate(Routes.review(id)) },
                         onSettings = { nav.navigate(Routes.SETTINGS) },
                     )
                     MainTab.PHOTOS -> PhotosScreen(
+                        bottomPadding = bottomPadding,
                         onOpenPhotoDraft = { id -> nav.navigate(Routes.photoReview(id)) },
                         onStartCapture = { nav.navigate(Routes.photoCapture()) },
                     )
                     MainTab.NEARBY -> RadarScreen(
                         isOpen = isOpen,
+                        bottomPadding = bottomPadding,
                         onOpenSettings = { nav.navigate(Routes.SETTINGS) },
                     )
                 }

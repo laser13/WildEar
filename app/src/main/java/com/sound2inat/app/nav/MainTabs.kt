@@ -7,7 +7,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollableDefaults
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,7 +22,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
@@ -51,13 +51,13 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -136,17 +136,20 @@ internal fun rememberMainTabsState(): MainTabsState {
     return remember(pager, lastHinted) { MainTabsState(pager, lastHinted) }
 }
 
-/** Thin marks above the system navigation bar, one per tab; the highlight follows the finger. */
+/**
+ * Thin marks, one per tab; the highlight follows the finger. The marks alone are too thin for a
+ * finger, so the strip also takes touches a little above them.
+ */
 @Composable
-internal fun TabStrip(state: MainTabsState, modifier: Modifier = Modifier) {
+private fun TabStrip(state: MainTabsState, modifier: Modifier = Modifier) {
     val highlight = MaterialTheme.colorScheme.primary
-    val track = MaterialTheme.colorScheme.outlineVariant
+    val track = MaterialTheme.colorScheme.outline
     val description = stringResource(R.string.nav_cd_tabs)
     val current = stringResource(MainTab.entries[state.pager.currentPage].label)
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.navigationBars)
+            .height(STRIP_TOUCH_HEIGHT)
             .dragsTabs(state.pager)
             .clickable(interactionSource = null, indication = null, role = Role.Button) {
                 state.isMenuOpen = !state.isMenuOpen
@@ -155,7 +158,8 @@ internal fun TabStrip(state: MainTabsState, modifier: Modifier = Modifier) {
                 contentDescription = description
                 stateDescription = current
             }
-            .padding(horizontal = SIDE_PADDING, vertical = STRIP_PADDING)
+            .wrapContentHeight(Alignment.Bottom)
+            .padding(start = SIDE_PADDING, end = SIDE_PADDING, bottom = STRIP_PADDING)
             .height(STRIP_HEIGHT)
             .drawBehind {
                 val gap = TAB_GAP.toPx()
@@ -172,15 +176,17 @@ internal fun TabStrip(state: MainTabsState, modifier: Modifier = Modifier) {
 }
 
 /**
- * Tab pages switched by a sideways swipe, with the labels rising over their bottom edge.
+ * Tab pages switched by a sideways swipe. They fill the screen to its bottom edge; the strip and
+ * the labels rising from it float over them.
  *
- * @param page `isOpen` is false while the page is only being dragged into view.
+ * @param page `isOpen` is false while the page is only being dragged into view; `bottomPadding` is
+ *   the height of everything that floats over the page's bottom, capture buttons included.
  */
 @Composable
 internal fun TabPager(
     state: MainTabsState,
     modifier: Modifier = Modifier,
-    page: @Composable (tab: MainTab, isOpen: Boolean) -> Unit,
+    page: @Composable (tab: MainTab, isOpen: Boolean, bottomPadding: Dp) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val accessibility = LocalAccessibilityManager.current
@@ -200,21 +206,25 @@ internal fun TabPager(
     BackHandler(enabled = state.isMenuOpen || state.pager.currentPage != 0) {
         if (state.isMenuOpen) state.isMenuOpen = false else scope.launch { state.open(MainTab.entries.first()) }
     }
-    Box(modifier.fillMaxSize().clipToBounds()) {
+    val systemBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Box(modifier.fillMaxSize()) {
         HorizontalPager(state = state.pager, key = { MainTab.entries[it].name }) { index ->
-            page(MainTab.entries[index], state.pager.settledPage == index)
+            page(MainTab.entries[index], state.pager.settledPage == index, systemBar + BUTTONS_CLEARANCE)
         }
-        // The strip alone is too thin for a finger.
+        val background = MaterialTheme.colorScheme.background
         Box(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(EXTRA_TOUCH_HEIGHT)
-                .dragsTabs(state.pager)
-                .pointerInput(state) { detectTapGestures { state.isMenuOpen = !state.isMenuOpen } },
+                .height(systemBar + FADE_HEIGHT)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, background.copy(alpha = FADE_ALPHA)))),
         )
+        TabStrip(state, Modifier.align(Alignment.BottomCenter).padding(bottom = systemBar))
         Row(
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = SIDE_PADDING),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(start = SIDE_PADDING, end = SIDE_PADDING, bottom = systemBar + LABELS_BOTTOM),
             horizontalArrangement = Arrangement.spacedBy(TAB_GAP),
             verticalAlignment = Alignment.Bottom,
         ) {
@@ -287,7 +297,13 @@ private val STRIP_HEIGHT = 3.dp
 private val STRIP_PADDING = 3.dp
 private val SIDE_PADDING = 16.dp
 private val TAB_GAP = 4.dp
-private val EXTRA_TOUCH_HEIGHT = 24.dp
+private val STRIP_TOUCH_HEIGHT = 32.dp
+private val LABELS_BOTTOM = STRIP_PADDING + STRIP_HEIGHT + 2.dp
+private val FADE_HEIGHT = 32.dp
+private const val FADE_ALPHA = 0.85f
+
+/** The capture buttons with their margins. */
+private val BUTTONS_CLEARANCE = 72.dp
 private val HINT_LABEL_HEIGHT = 34.dp
 private val MENU_LABEL_HEIGHT = 48.dp
 private val LABEL_CORNER = 12.dp
